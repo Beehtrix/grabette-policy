@@ -24,7 +24,7 @@ uv run onshape-to-robot-mujoco openarm_right   # pull CAD from Onshape → robot
 uv run python postprocess_mujoco.py            # REQUIRED after every generation (see below)
 ```
 
-**dcam depth (hand edit, until it is in Onshape).** dcam frames moved 13.240 mm back along the optical axis by hand (2026-12-07, hand-eye; both eyes, both sides, the left uncalibrated with the same value); re-apply with `dcam_depth.py` after an Onshape re-export, or move into Onshape. Run it on a copy of the raw export before the copy into this package (`python dcam_depth.py EXPORT_DIR`, see `onshape_exports/2026-12-07-dcam-depth/README.md`); it refuses a file it already moved and a model with a missing eye. The committed models are the `2026-12-07-dcam-depth` export (`tests/reference/export_2026-12-07-dcam-depth/`).
+**dcam depth (hand edit, until it is in Onshape).** dcam frames moved 4.790 mm back along the optical axis by hand (2026-12-10 rig calibration of two Grabettes, per-device intrinsics; both eyes, both sides; D1's 13.240 mm of 2026-12-07 came from generic fisheye intrinsics and was 8.45 mm too deep); re-apply with `dcam_depth.py` after an Onshape re-export, or move into Onshape. Run it on a copy of the raw export before the copy into this package (`python dcam_depth.py EXPORT_DIR`, see `onshape_exports/2026-12-10-dcam-depth/README.md`); it refuses a file it already moved and a model with a missing eye. The committed models are the `2026-12-10-dcam-depth` export (`tests/reference/export_2026-12-10-dcam-depth/`).
 
 `postprocess_mujoco.py` (all three models, or the ones named on the command line) re-applies patches that the raw Onshape export does **not** produce, so the model works in the sim. It is idempotent. It edits:
 

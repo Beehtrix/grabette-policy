@@ -9,17 +9,17 @@ from openarm_gripette_model import control_frame as cf
 from openarm_gripette_model import names
 
 # The constant control_frame.py held before D1 (2026-12-03 models, P in the
-# then r_dcam_left). D1 moved the eyes -13.240 mm along their own z, so the
-# same physical P is that constant minus the depth along z.
+# then r_dcam_left). The 2026-12-10 models moved the eyes -4.790 mm along their
+# own z, so the same physical P is that constant minus the depth along z.
 PRE_D1 = ((0.451, -3.579, -13.240), (-1.164, -0.593, -0.872))
-DEPTH_MM = 13.240
+DEPTH_MM = 4.790
 
 
 def test_default_right_file_is_the_pre_d1_constant_minus_the_depth():
     t, rv = cf.offset_mm_deg("r")
     assert rv == PRE_D1[1]
     assert t[:2] == PRE_D1[0][:2]
-    assert t[2] == 0.0 and PRE_D1[0][2] + DEPTH_MM == pytest.approx(0.0, abs=1e-12)
+    assert t[2] == pytest.approx(PRE_D1[0][2] + DEPTH_MM, abs=1e-12)
     cal = cf.load_calibration(cf.DEFAULT_FILES["r"])
     assert (cal["device"], cal["date"], cal["side"]) == ("grabette-6867809a", "2026-11-28", "r")
     assert cal["parent_frame"] == names.depth_camera_frame("r")
@@ -66,14 +66,18 @@ def test_model_frames_are_checked(tmp_path):
     assert cf.offset_mm_deg("r", _write(tmp_path, model=cf.MODEL_FRAMES)) == cf.offset_mm_deg("r")
 
 
-def test_conversion_advice_only_for_a_2026_12_03_file(tmp_path):
-    """F1 fix 1 (m-4): the z += 13.240 advice is specific to 2026-12-03 files."""
-    with pytest.raises(ValueError, match=r"t_mm z \+= 13\.240"):
+def test_conversion_advice_only_for_a_known_older_file(tmp_path):
+    """F1 fix 1 (m-4): the exact z conversion is given only for the generations
+    the package knows: 2026-12-03 (z += 4.790) and 2026-12-07-dcam-depth (D1,
+    z -= 8.450)."""
+    with pytest.raises(ValueError, match=r"t_mm z \+= 4\.790"):
         cf.offset_matrix("r", _write(tmp_path, model="2026-12-03 export"))
-    for other in ("2027-01-01-next", "typo"):
+    with pytest.raises(ValueError, match=r"t_mm z -= 8\.450"):
+        cf.offset_matrix("r", _write(tmp_path, model="2026-12-07-dcam-depth (D1)"))
+    for other in ("2027-01-01-next", "typo", "2026-12-07-dcam-depth-v2"):
         with pytest.raises(ValueError, match="re-measure") as e:
             cf.offset_matrix("r", _write(tmp_path, model=other))
-        assert "13.240" not in str(e.value)
+        assert "t_mm z" not in str(e.value)
 
 
 def test_override_path_is_used(tmp_path):
@@ -93,9 +97,10 @@ def test_override_path_is_used(tmp_path):
     ({"model": None}, "missing"),
     ({"model": ""}, "model"),
     ({"model": 7}, "model"),
-    # D1 review I1: a file measured in the pre-D1 frames would count the depth twice.
-    ({"model": "2026-12-03", "t_mm": list(PRE_D1[0])}, r"t_mm z \+= 13\.240"),
-    ({"model": "2026-12-07-dcam-depth-v2"}, "model"),
+    # D1 review I1: a file measured in older frames would count the depth wrongly.
+    ({"model": "2026-12-03", "t_mm": list(PRE_D1[0])}, r"t_mm z \+= 4\.790"),
+    ({"model": "2026-12-07-dcam-depth"}, r"t_mm z -= 8\.450"),
+    ({"model": "2026-12-10-dcam-depth-v2"}, "model"),
 ])
 def test_invalid_file_fails_loudly(tmp_path, change, msg):
     with pytest.raises(ValueError, match=msg):

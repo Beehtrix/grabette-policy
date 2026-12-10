@@ -9,8 +9,8 @@ root), the same physical P is
     => dR' = dR . R_Delta,  t_off' = t_off - dR . t_Delta.
 
 Prints Delta, (t_off', dR') and P in r_dcam_left (T_r_dcam_left<-P) next to the
-value control_frame.py reads (the default hand-eye calibration file; since D1 in the
-depth-corrected r_dcam_left: t (0.451, -3.579, 0.000) mm, rotvec (-1.164, -0.593, -0.872) deg).
+value control_frame.py reads (the default hand-eye calibration file; in the 2026-12-10
+depth-corrected r_dcam_left: t (0.451, -3.579, -8.450) mm, rotvec (-1.164, -0.593, -0.872) deg).
 
 Usage: python reexpress_rig.py [SCENE_XML [RIG_CORRECTIONS_JSON]]   (default: the package's)
 """

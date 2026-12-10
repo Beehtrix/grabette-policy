@@ -1,0 +1,17 @@
+{
+ "openarm_right": {
+  "robot.urdf": "12f9e6438069c233275aa6d105cc65f255dcd5d8cb430ecf53b7be245bb42660",
+  "robot.xml": "d0265650538de5e3a3e0b7b0dda944dc87a2b57c27569154d776c0d73f8662a9",
+  "source": "onshape_exports/2026-12-10-dcam-depth/r_openarm"
+ },
+ "openarm_left": {
+  "robot.urdf": "eb507f15004f0f95902ae6c4e22164780730c91e6ec5cb606a71bb40e9a6f4ef",
+  "robot.xml": "1b8b0ea21bdd8ab7948a51872cd151891b02d21851285588cfac839cad9936b3",
+  "source": "onshape_exports/2026-12-10-dcam-depth/l_openarm"
+ },
+ "openarm_bimanual": {
+  "robot.urdf": "578f9f37da9a54fe0a4b0ea7a16fbcff1396a4e34bcbf8426915404661acc53c",
+  "robot.xml": "0f40897668f4ad84f8a46e621f1e6db1620343dee46346c897b0a83b107fb20a",
+  "source": "onshape_exports/2026-12-10-dcam-depth/bimanual_openarm"
+ }
+}

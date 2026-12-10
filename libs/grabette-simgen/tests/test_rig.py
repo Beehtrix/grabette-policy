@@ -169,8 +169,8 @@ def test_root_to_camera_matches_urdf():
     from grabette_simgen.localize import wrist_camera_in_root
     T = wrist_camera_in_root(rigmod.SCENES["dcam_left"])
     J = _urdf_joints(URDF)
-    lift = np.eye(4)                      # D1: the URDF eye is 13.240 mm behind the scene root
-    lift[2, 3] = 0.013240
+    lift = np.eye(4)                      # the URDF eye is 4.790 mm behind the scene root (D1: 13.240)
+    lift[2, 3] = 0.004790
     T_urdf = np.linalg.inv(_urdf_link_in_grip(J, names.DCAM_RIGHT) @ lift) @ \
         _urdf_link_in_grip(J, names.CAMERA_SITE)
     np.testing.assert_allclose(T[:3, 3], T_urdf[:3, 3], atol=1e-4)

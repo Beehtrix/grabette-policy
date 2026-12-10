@@ -76,7 +76,7 @@ def test_finger_geometry_is_unchanged(scene, q, gap_mm):
 
 def _find_export():
     for p in SCENE.resolve().parents:
-        d = p / "onshape_exports/2026-12-07-dcam-depth/r_grabette/mjcf"
+        d = p / "onshape_exports/2026-12-10-dcam-depth/r_grabette/mjcf"
         if (d / "robot.xml").exists():
             return d
     return None

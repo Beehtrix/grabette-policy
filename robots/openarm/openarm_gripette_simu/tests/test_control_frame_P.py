@@ -117,16 +117,17 @@ def test_raw_dcam_left_is_the_urdf_frame(kin, q):
 
 def test_the_offset_is_applied_once_on_the_control_frame_only(kin):
     """forward(control) = raw dcam_left . offset, exactly once: IK to P then
-    the raw frame . offset lands on P, while the raw frame itself is ~3.6 mm /
+    the raw frame . offset lands on P, while the raw frame itself is ~9.2 mm /
     ~1.6 deg away (what a doubled or missing offset would show). Before D1
-    (2026-12-07) the raw eye was ~14 mm away: the 13.240 mm depth is now in
-    the model, the file keeps only the lateral part and the rotation."""
+    (2026-12-07) the raw eye was ~14 mm away, ~3.6 mm in the D1 models (13.240
+    mm depth); 4.790 mm of depth is in the 2026-12-10 models, the file keeps
+    the remaining -8.450 mm, the lateral part and the rotation."""
     q = QS[1]
     P = kin.forward(q)
     raw = kin.forward(q, frame=DEPTH_CAMERA_FRAME)
     np.testing.assert_allclose(P, raw @ np.array(CONTROL_OFFSET), atol=1e-12)
     mm, deg = _err(raw, P)
-    assert 3.5 < mm < 3.7 and 1.5 < deg < 1.7
+    assert 9.1 < mm < 9.3 and 1.5 < deg < 1.7
     sol = kin.inverse(P, current_joint_positions=QS[1] + 0.05, n_iter=300)
     mm, _ = _err(kin.forward(sol, frame=DEPTH_CAMERA_FRAME) @ np.array(CONTROL_OFFSET), P)
     assert mm < 0.5
@@ -171,9 +172,10 @@ P_PRE_D1_MUJOCO = _T([0.0590019, -0.06738789999999997, -0.03609770000000002],
 
 @pytest.mark.parametrize("q", QS, ids=["zero", "q1", "q2"])
 def test_P_did_not_move_with_the_dcam_depth(kin, q):
-    """D1 gate: the eyes moved 13.240 mm back in the model and the calibration
-    file lost exactly that z, so P (what the servers drive) is physically the
-    same, to 1e-9 m / 1e-9 rad, in placo and in MuJoCo."""
+    """D1 gate: the eyes moved back in the model (4.790 mm since 2026-12-10,
+    13.240 mm in D1) and the calibration file lost exactly that z, so P (what
+    the servers drive) is physically the same, to 1e-9 m / 1e-9 rad, in placo
+    and in MuJoCo."""
     T = np.linalg.inv(kin.forward(q, frame=LINK7)) @ kin.forward(q)
     np.testing.assert_allclose(T, P_PRE_D1_PLACO, atol=1e-9)
     np.testing.assert_allclose(_mujoco_link7_P(), P_PRE_D1_MUJOCO, atol=1e-9)

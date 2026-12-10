@@ -34,9 +34,9 @@ SCRIPTS = PKG.parent / "scripts" / "model_update"
 EXPORTS = (Path(os.environ["GRABETTE_ONSHAPE_EXPORTS"]) if os.environ.get("GRABETTE_ONSHAPE_EXPORTS")
            else next((p / "onshape_exports" for p in Path(__file__).resolve().parents
                       if (p / "onshape_exports").is_dir()), Path("onshape_exports_absent")))
-EXPORT = EXPORTS / "2026-12-07-dcam-depth" / "r_grabette"
+EXPORT = EXPORTS / "2026-12-10-dcam-depth" / "r_grabette"
 EXPORT_PRE_D1 = EXPORTS / "2026-12-03" / "r_grabette"
-DEPTH = 0.013240          # D1: the eyes moved this far back along their own z
+DEPTH = 0.004790          # the eyes moved this far back along their own z (D1: 0.013240; 2026-12-10: 0.004790)
 # The pre-#42 scene's root -> grip_r (the r_grip body; ON PURPOSE unchanged): verbatim from the
 # committed scene before S1 (032dd50) and the regenerated one
 GRIP_IN_ROOT_PRE_S1 = ((0.0678486, 0.0322771, 0.0238721), (0.7071068, 0.7071068, 0.0, 0.0))
@@ -62,16 +62,16 @@ def _in_root(m, d, T_w):
 
 def test_scene_root_is_the_pre_s1_point_r_dcam_right():
     """The root is where it was (the grip body's pose in it is the pre-S1 scene's, verbatim) and
-    is the pre-D1 r_dcam_right eye: the scene's (depth-corrected) r_dcam_right site sits 13.240 mm
-    behind it along its z, r_dcam_left 18.000 mm along x and as far back (G1, D1)."""
+    is the pre-D1 r_dcam_right eye: the scene's (depth-corrected) r_dcam_right site sits 4.790 mm
+    behind it along its z (13.240 mm in D1), r_dcam_left 18.000 mm along x and as far back (G1, D1)."""
     m, d = _model()
     g = m.body(names.GRIP).id
     np.testing.assert_allclose(m.body_pos[g], GRIP_IN_ROOT_PRE_S1[0], atol=0)
     np.testing.assert_allclose(m.body_quat[g], GRIP_IN_ROOT_PRE_S1[1], atol=0)
     site = lambda n: _in_root(m, d, _T(d.site_xmat[m.site(n).id], d.site_xpos[m.site(n).id]))  # noqa: E731
-    np.testing.assert_allclose(site(names.DCAM_RIGHT)[:3, 3] * 1e3, [0.0, 0.0, -13.240], atol=1e-6)
+    np.testing.assert_allclose(site(names.DCAM_RIGHT)[:3, 3] * 1e3, [0.0, 0.0, -4.790], atol=1e-6)
     np.testing.assert_allclose(site(names.DCAM_RIGHT)[:3, :3], np.eye(3), atol=1e-6)
-    np.testing.assert_allclose(site(names.DCAM_LEFT)[:3, 3] * 1e3, [18.0, 0.0257, -13.240], atol=1e-3)
+    np.testing.assert_allclose(site(names.DCAM_LEFT)[:3, 3] * 1e3, [18.0, 0.0257, -4.790], atol=1e-3)
     np.testing.assert_allclose(site(names.DCAM_LEFT)[:3, :3], np.eye(3), atol=1e-6)
 
 
@@ -87,7 +87,7 @@ def test_scene_names_are_the_registry():
     assert prov["rig"] == "dcam_left" and prov["root_frame"] == names.SCENE_ROOT_DOC["dcam_left"]
     urdf = rigmod.SCENES["dcam_left"].parent / "grabette_right.urdf"
     assert prov["urdf"]["sha256"] == hashlib.sha256(urdf.read_bytes()).hexdigest() == \
-        "e5d943de9ea53c4a986ab2162c1c98bf00b02819ea7870e3588e064f7c280403"
+        "7c817a9e6e0e73d5f8769eccd959dfc17473308d2f10801890c4856a52859df0"
 
 
 def test_proximal_sign_kept():
@@ -100,10 +100,11 @@ def test_proximal_sign_kept():
 def test_rig_correction_in_r_dcam_left():
     """rig_corrections["dcam_left"] is numerically unchanged (relative to the unchanged root);
     re-expressed in the depth-corrected r_dcam_left (documented in its _provenance_r_dcam_left) it
-    is t_off (0.5045, -3.5425, -0.0775) mm: x 18.362 -> 0.50 mm (the eye baseline was in it), z
-    -13.497 -> -0.078 mm (the 13.240 mm depth is now in the model; before D1: (0.3654, -3.2745,
-    -13.3140) mm), and P in r_dcam_left matches the hand-eye calibration file control_frame.py
-    reads to 0.03 mm (the 0.026 mm CAD eye-height difference) and 0.001 deg."""
+    is t_off (0.4157, -3.3715, -8.5253) mm: x 18.362 -> 0.42 mm (the eye baseline was in it), z
+    -13.497 -> -8.525 mm (4.790 mm of depth is now in the model; D1, 13.240 mm: (0.5045, -3.5425,
+    -0.0775) mm; before D1: (0.3654, -3.2745, -13.3140) mm), and P in r_dcam_left matches the
+    hand-eye calibration file control_frame.py reads to 0.03 mm (the 0.026 mm CAD eye-height
+    difference) and 0.001 deg."""
     import sys
     sys.path.insert(0, str(SCRIPTS))
     from reexpress_rig import delta, reexpress
@@ -111,7 +112,7 @@ def test_rig_correction_in_r_dcam_left():
     raw = json.loads(rigmod.RIG_CORRECTIONS.read_text())["dcam_left"]
     assert raw["pose_origin_offset_m"] == [0.018362000547227588, -0.0029731692653171478, -0.013497008166842097]
     t2, rv2, T_P = reexpress(raw, delta(rigmod.SCENES["dcam_left"]))
-    np.testing.assert_allclose(t2 * 1e3, [0.5045, -3.5425, -0.0775], atol=1e-4)
+    np.testing.assert_allclose(t2 * 1e3, [0.4157, -3.3715, -8.5253], atol=1e-4)
     np.testing.assert_allclose(rv2, raw["pose_origin_rotvec_deg"], atol=1e-9)
     t_mm, rv_deg = offset_mm_deg("r")
     assert np.linalg.norm(T_P[:3, 3] * 1e3 - t_mm) < 0.03
@@ -251,12 +252,12 @@ def test_placement_anchor_is_the_pre_s1_one():
 
 def test_rig_model_frame_is_the_streams_eye():
     """M7: RIG_MODEL_FRAME (rig id -> the model frame of its stream's eye) is r_dcam_left, the eye
-    18.000 mm from the scene root along x (and, since D1, 13.240 mm behind it along z)."""
+    18.000 mm from the scene root along x (and 4.790 mm behind it along z; 13.240 mm in D1)."""
     assert names.RIG_MODEL_FRAME == {"dcam_left": names.DCAM_LEFT}
     m, d = _model()
     s = m.site(names.RIG_MODEL_FRAME["dcam_left"]).id
     np.testing.assert_allclose(_in_root(m, d, _T(d.site_xmat[s], d.site_xpos[s]))[:3, 3] * 1e3,
-                               [18.0, 0.0257, -13.240], atol=1e-3)
+                               [18.0, 0.0257, -4.790], atol=1e-3)
 
 
 def _site_in_grip(xml, site):
@@ -270,7 +271,7 @@ def _site_in_grip(xml, site):
 def test_scene_root_is_a_fixed_pose_not_the_moved_eye():
     """D1 equality test: the scene root (names.SCENE_ROOT_IN_GRIP, a fixed pose in r_grip) is the
     2026-12-03 export's r_dcam_right site exactly, and the depth-corrected r_dcam_right . Trans(0,
-    0, +13.240 mm) (both exports, MuJoCo FK, 1e-12); and the committed scene's root is at it."""
+    0, +4.790 mm) (both exports, MuJoCo FK, 1e-12); and the committed scene's root is at it."""
     pos, quat = names.SCENE_ROOT_IN_GRIP["dcam_left"]
     q = np.array(quat) / np.linalg.norm(quat)
     T_fixed = _T(Rotation.from_quat([*q[1:], q[0]]).as_matrix(), pos)

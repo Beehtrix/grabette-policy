@@ -16,9 +16,9 @@ numpy: this package has no dependencies.
 
 Default files (DEFAULT_FILES):
   right: the one measured Grabette (grabette-6867809a, ChArUco hand-eye
-         2026-11-28), assumed for the Gripette. Since 2026-12-07 the models'
-         dcam frames sit at the measured optical depth (dcam_depth.py), so the
-         file holds only the lateral part and the rotation (z = 0).
+         2026-11-28), assumed for the Gripette, re-expressed in the
+         2026-12-10-dcam-depth frames (dcam_depth.py moved the eyes 4.790 mm
+         back): z = -8.450 mm, the same physical P as before.
   left:  none -> IDENTITY, NOT CALIBRATED (one warning): l_control is the bare
          (depth-corrected) l_dcam_left until a left rig is calibrated.
 Measure each Gripette on the arm (ChArUco) and pass its own file
@@ -44,11 +44,16 @@ DEFAULT_FILES = {
 CALIBRATED = {s: f is not None for s, f in DEFAULT_FILES.items()}
 NONE = "none"                       # explicit identity (no calibration)
 # The model frames a calibration must be expressed in: the FIRST word of its
-# "model" field. Since D1 (2026-12-07) the dcam eyes sit 13.240 mm further
-# back along their optical axis than in the 2026-12-03 export, under the SAME
-# frame names, so a file measured in the 2026-12-03 frames would count that
-# depth twice. Such a file is refused, never reinterpreted.
-MODEL_FRAMES = "2026-12-07-dcam-depth"
+# "model" field. Since 2026-12-10 the dcam eyes sit 4.790 mm further back along
+# their optical axis than in the 2026-12-03 export (D1, 2026-12-07, had moved
+# them 13.240 mm), under the SAME frame names, so a file measured in older
+# frames would be off by the difference. Such a file is refused, never
+# reinterpreted.
+MODEL_FRAMES = "2026-12-10-dcam-depth"
+# Older generations this package knows -> the exact conversion of a file's
+# t_mm z into MODEL_FRAMES (the eyes only moved along their own z; rotation
+# unchanged): z_new = z_old + shift.
+_Z_SHIFT_MM = {"2026-12-03": +4.790, "2026-12-07-dcam-depth": -8.450}
 _REQUIRED = ("format", "device", "date", "method", "side", "parent_frame",
              "model", "t_mm", "rotvec_deg")
 
@@ -69,11 +74,13 @@ def load_calibration(path) -> dict:
     if model != MODEL_FRAMES:
         msg = (f"hand-eye calibration {path}: model {cal['model']!r} is not {MODEL_FRAMES!r}, the "
                f"frames this package's dcam_left is in")
-        if model is not None and model.startswith("2026-12-03"):
-            # The only other generation this package knows: the exact conversion.
-            msg += (f". A file measured in the 2026-12-03 frames converts exactly: t_mm z += 13.240 "
-                    f"(the eye moved -13.240 mm along its own z; rotation unchanged), then set "
-                    f"model to {MODEL_FRAMES!r}")
+        old = model if model in _Z_SHIFT_MM else None
+        if old is not None:
+            # A generation this package knows: the exact conversion.
+            dz = _Z_SHIFT_MM[old]
+            msg += (f". A file measured in the {old} frames converts exactly: t_mm z "
+                    f"{'+' if dz > 0 else '-'}= {abs(dz):.3f} (the eye moved {-dz:+.3f} mm along "
+                    f"its own z; rotation unchanged), then set model to {MODEL_FRAMES!r}")
         else:
             msg += "; re-measure (or convert) it in those frames"
         raise ValueError(msg)
