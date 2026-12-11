@@ -141,7 +141,11 @@ def test_rig_red_cube_is_gemini():
         pytest.skip(f"raw hub repo unavailable: {e}")
     assert r.pose_frame == "dcam_left"
     assert r.source.startswith("recording")
-    assert r.intrinsics == default_rig().intrinsics          # devices ship the canonical file
+    # devices ship the canonical file of the time: the generic OpenICC default (sha256 d37815ba...),
+    # not the 2026-12-11 vendored default (mean of the two measured units)
+    assert (r.intrinsics["fx"], r.intrinsics["cx"], r.intrinsics["cy"]) == \
+        (512.336215632677, 639.4547113545062, 495.85762143010663)
+    assert r.intrinsics != default_rig().intrinsics
 
 
 # --- the dcam_left floating scene ---------------------------------------------------
