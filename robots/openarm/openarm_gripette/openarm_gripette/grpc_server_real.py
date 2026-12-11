@@ -195,9 +195,9 @@ def parse_args():
         default="right",
         choices=["left", "right"],
         help="Arm side. Selects the model (r_openarm / l_openarm), its joint names, "
-        "the home pose and the control frame (<side>_control). The left arm has no "
-        "hand-eye calibration file: identity (l_control = l_dcam_left) with a warning, "
-        "unless --camera_calib is given.",
+        "the home pose and the control frame (<side>_control). Both sides use the "
+        "same default control offset in their own <side>_dcam_left "
+        "(openarm_gripette_model.control_frame.DEFAULT_OFFSET) unless --camera_calib is given.",
     )
     p.add_argument(
         "--ik_orientation_weight",
@@ -315,9 +315,9 @@ def parse_args():
         type=str,
         default=None,
         help="Per-device hand-eye calibration JSON giving the control frame P in the "
-        "depth-corrected <side>_dcam_left (openarm_gripette_model/calibration/ format; "
-        "its side must match --side). Default: the side's default file (right: the one "
-        "measured Grabette, grabette-6867809a; left: none -> identity + warning). "
+        "depth-corrected <side>_dcam_left (openarm_gripette_model.control_frame.load_calibration "
+        "format; its side must match --side). Default: control_frame.DEFAULT_OFFSET, the "
+        "same on both sides (t (0, 0, 4.7) mm on the Orbbec optical axis, no rotation). "
         "'none' = identity (P = <side>_dcam_left). Measure each Gripette on the arm "
         "(ChArUco) and pass its file here.",
     )
@@ -392,7 +392,7 @@ def main():
     )
     logger.info(f"Model {kin.spec.model_dir}, control frame {kin.spec.control_frame}; "
                 f"offset (hand-eye calibration): "
-                f"{args.camera_calib or 'default file of the side (openarm_gripette_model.control_frame)'}")
+                f"{args.camera_calib or 'default (openarm_gripette_model.control_frame.DEFAULT_OFFSET)'}")
     logger.info("Kinematics loaded")
 
     # ---- gRPC server ----

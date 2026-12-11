@@ -7,24 +7,19 @@ with a fixed offset,
 
     T_world_P = T_world_dcamleft @ T_dcamleft_P.
 
-The offset is an OPTIONAL PER-DEVICE HAND-EYE CALIBRATION FILE (JSON, `calibration/`),
-never a number in code. This module is the ONE place that reads it (issue #42
-N2, D1). The kinematics applies it (openarm_gripette_simu.kinematics ->
+The offset is the model DEFAULT (DEFAULT_OFFSET, the same numbers on both
+sides), or an optional PER-DEVICE HAND-EYE CALIBRATION FILE (JSON, format
+below). This module is the ONE place that holds / reads it (issue #42 N2, D1).
+The kinematics applies it (openarm_gripette_simu.kinematics ->
 ArmSpec.control_offset), so the sim server, the real server and every IK / FK
 on the control frame use it; nothing else may re-derive it. Plain Python, no
 numpy: this package has no dependencies.
 
-Default files (DEFAULT_FILES):
-  right: the one measured Grabette (grabette-6867809a, ChArUco hand-eye
-         2026-11-28), assumed for the Gripette, re-expressed in the
-         2026-12-10-dcam-depth frames (dcam_depth.py moved the eyes 4.790 mm
-         back): z = -8.450 mm, the same physical P as before.
-  left:  none -> IDENTITY, NOT CALIBRATED (one warning): l_control is the bare
-         (depth-corrected) l_dcam_left until a left rig is calibrated.
-Measure each Gripette on the arm (ChArUco) and pass its own file
-(grpc_server_real --camera_calib PATH; "none" = identity). Without a file (none
-for the side, or the default absent) the offset is identity with a warning; an
-EXPLICIT path that is missing or invalid raises.
+The default is a constant, not a file: a calibration file is per-device and
+per-side (its "side" / "parent_frame" are checked), while the default is one
+value for both sides (see DEFAULT_OFFSET). Measure each Gripette on the arm
+(ChArUco) and pass its own file (grpc_server_real --camera_calib PATH; "none" =
+identity, with a warning). An EXPLICIT path that is missing or invalid raises.
 """
 
 import json
@@ -36,12 +31,22 @@ from . import names
 
 log = logging.getLogger(__name__)
 
-CALIBRATION_DIR = Path(__file__).parent / "calibration"
-DEFAULT_FILES = {
-    "r": CALIBRATION_DIR / "hand_eye_grabette-6867809a_2026-11-28.json",
-    "l": None,                      # NOT CALIBRATED: identity
-}
-CALIBRATED = {s: f is not None for s, f in DEFAULT_FILES.items()}
+# The DEFAULT P (no file given), (t_mm, rotvec_deg) of T_dcamleft_P, the SAME on
+# both sides, each in its own <side>_dcam_left (2026-12-10-dcam-depth frames): on
+# the Orbbec optical axis, 4.7 mm in front of the eye, no rotation (x = 0, so it is
+# the same physical point on the mirrored left unit). A model default, not a
+# per-unit measurement. Source: the mean z (4.675 mm) of the two units' 2026-12-10
+# rig calibrations (per-device fisheye intrinsics + SLAM-vs-board hand-eye):
+#   right grabette-6867809a: t (-0.72, 1.77, 5.51) mm, rotvec (-0.05, 0, -0.55) deg;
+#   left  grabette-95f652dc: t (-1.04, -0.44, 3.84) mm, rotvec (-0.47, -0.07, -0.04) deg.
+# Their residuals to it (<= 1.8 mm lateral, <= 0.9 mm z, <= 0.55 deg) are below the
+# calibration noise (z +-4 mm between takes, lateral +-2 mm, rotation < 0.6 deg) and
+# belong to per-device calibration files. Replaces the right-only 2026-11-28 ChArUco
+# hand-eye file (generic fisheye intrinsics, 2.3 % short in focal: t (0.451, -3.579,
+# -8.450) mm, rotvec (-1.164, -0.593, -0.872) deg here; 13.6 mm / 1.57 deg from this
+# P) and the
+# left identity.
+DEFAULT_OFFSET = ((0.0, 0.0, 4.7), (0.0, 0.0, 0.0))
 NONE = "none"                       # explicit identity (no calibration)
 # The model frames a calibration must be expressed in: the FIRST word of its
 # "model" field. Since 2026-12-10 the dcam eyes sit 4.790 mm further back along
@@ -99,23 +104,21 @@ def load_calibration(path) -> dict:
 def offset_mm_deg(side: str, calib=None):
     """(t_mm, rotvec_deg) of P in `side`'s dcam_left frame.
 
-    calib: None = the side's default file, if it exists; a path = that file
+    calib: None = DEFAULT_OFFSET (both sides); a path = that per-device file
     (must exist and be valid: a typo never silently becomes identity; its side
-    must match); "none" = identity. The file is OPTIONAL: with no file (no
-    default for the side, the default absent from an install, or "none") the
-    control frame is the bare depth-corrected dcam_left, with one warning."""
+    must match); "none" = identity (the bare depth-corrected dcam_left), with
+    one warning."""
     if side not in names.SIDES:
         raise ValueError(f"side must be one of {names.SIDES}, got {side!r}")
-    path = DEFAULT_FILES[side] if calib is None else calib
-    if calib is None and path is not None and not Path(path).exists():
-        path = None                                  # default absent: optional
-    if path is None or str(path) == NONE:
+    if calib is None:
+        return DEFAULT_OFFSET
+    if str(calib) == NONE:
         log.warning("no hand-eye calibration for %s: using %s", side,
                     names.depth_camera_frame(side))
         return (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
-    cal = load_calibration(path)
+    cal = load_calibration(calib)
     if cal["side"] != side:
-        raise ValueError(f"hand-eye calibration {path} is for side {cal['side']!r}, not {side!r}")
+        raise ValueError(f"hand-eye calibration {calib} is for side {cal['side']!r}, not {side!r}")
     return tuple(float(v) for v in cal["t_mm"]), tuple(float(v) for v in cal["rotvec_deg"])
 
 

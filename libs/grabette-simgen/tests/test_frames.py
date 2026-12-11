@@ -73,17 +73,18 @@ def test_pose_origin_correction_sign_matches_fit2():
 
 
 def test_rig_correction_recovers_handeye_X():
-    """The vendored dcam_left correction applied to the URDF T_dcam_left<-rpi (the
-    floating scene's wrist camera in its root) gives the measured hand-eye
-    X = T_P<-rpi (/tmp/claude-1000/handeye/handeye_results.txt, "[C joint s=1]"):
-    rotvec [-18.83, 0.43, 0.97] deg, t [9.2, -34.5, 10.8] mm."""
+    """The 2026-11-28 dcam_left correction (the vendored one until 2026-12-11, kept in
+    test_rig.HANDEYE_*) applied to the URDF T_dcam_left<-rpi (the floating scene's wrist
+    camera in its root) gives the measured hand-eye X = T_P<-rpi
+    (/tmp/claude-1000/handeye/handeye_results.txt, "[C joint s=1]"): rotvec [-18.83, 0.43,
+    0.97] deg, t [9.2, -34.5, 10.8] mm."""
     from scipy.spatial.transform import Rotation
 
     from grabette_simgen.frames import root_from_pose
     from grabette_simgen.localize import wrist_camera_in_root
-    from grabette_simgen.rig import SCENES, rig_correction
-    c = rig_correction("dcam_left")
-    X = root_from_pose(np.eye(4), c["pose_origin_offset_m"], c["pose_origin_rotvec_deg"]) \
+    from grabette_simgen.rig import SCENES
+    from test_rig import HANDEYE_DR_DEG, HANDEYE_T_M
+    X = root_from_pose(np.eye(4), HANDEYE_T_M, HANDEYE_DR_DEG) \
         @ wrist_camera_in_root(SCENES["dcam_left"])
     np.testing.assert_allclose(np.degrees(Rotation.from_matrix(X[:3, :3]).as_rotvec()),
                                [-18.83, 0.43, 0.97], atol=0.05)

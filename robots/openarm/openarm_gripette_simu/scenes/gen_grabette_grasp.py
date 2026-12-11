@@ -94,8 +94,8 @@ PROX = m.body(m.joint(PROX_J).bodyid[0]).name
 DIST = m.body(m.joint(DIST_J).bodyid[0]).name
 
 # The root: P = dcam_left . T_dcamleft_P (control_frame.offset_matrix: the default
-# hand-eye calibration file). Regenerating from 2026-12-10-dcam-depth gives the
-# same file byte for byte: the eye moved along z, the file's z compensates it.
+# offset, control_frame.DEFAULT_OFFSET): regenerate after changing it (2026-12-11:
+# the default P moved P 13.6 mm from the 2026-11-28 hand-eye's).
 T_off = np.array(control_frame.offset_matrix(SIDE))
 off = (T_off[:3, 3], q_of(T_off[:3, :3]))
 ROOT_to_P = mul(*spose(names.depth_camera_frame(SIDE)), *off)

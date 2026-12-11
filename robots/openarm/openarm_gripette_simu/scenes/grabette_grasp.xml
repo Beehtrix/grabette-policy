@@ -113,7 +113,7 @@
     <body name="grabette_root" pos="0.44 -0.142 0.7" quat="0 1 0 0" childclass="grabette">
       <freejoint name="grabette_freejoint" />
       <inertial pos="0 0 0" mass="1e-09" fullinertia="1e-09 1e-09 1e-09 0 0 0" />
-      <body name="grip_r" pos="0.04923755 0.03582481 0.03732955" quat="0.6998579 0.7142228 0.00903975 0.001721563">
+      <body name="grip_r" pos="0.0498486 0.0322514 0.0239621" quat="0.7071068 0.7071068 0 0">
         <inertial pos="-0.0253659 -0.0286902 -0.0275736" mass="0.255713" fullinertia="0.000785466 0.00109758 0.000587089 0.000109625 0.00020307 7.23208e-06" />
         <geom type="mesh" class="visual" pos="-0.0553486 -0.0394281 0.0598084" quat="0 -0 0.573576 -0.819152" mesh="std00333_plast_tcb_torx_2_5x8__configuration_copy_of_default" material="std00333_plast_tcb_torx_2_5x8__configuration_copy_of_default_material" />
         <geom type="mesh" class="visual" pos="0.0432729 -0.040775 -0.0933453" quat="0.707107 -0 -0 -0.707107" mesh="raspi_box_r" material="raspi_box_r_material" />
