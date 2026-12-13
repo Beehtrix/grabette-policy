@@ -81,3 +81,30 @@ def test_spec_hash_stable(tmp_path):
     p = _write_variant(tmp_path,
                        lambda d: d["objects"]["cube"].update(size=[0.03, 0.03, 0.03]))
     assert load_task(p).spec_hash() != a.spec_hash()
+
+
+def test_camera_intrinsics_jitter_fields(tmp_path):
+    """camera_pp_jitter_px / camera_focal_jitter_frac (2026-12-13): the task's values, a YAML
+    round trip, default 0 (= off), and an unset (0) field leaves the spec hash as before the
+    fields existed (dropped from the hash like the other later-added zero fields)."""
+    from grabette_simgen.spec import RandomizeSpec
+    cfg = load_task(RED_CUBE).environment.randomize
+    assert (cfg.camera_pp_jitter_px, cfg.camera_focal_jitter_frac) == (20.0, 0.015)
+    assert (cfg.camera_rot_jitter_deg, cfg.camera_jitter_m) == (1.5, 0.002)
+    assert RandomizeSpec().camera_pp_jitter_px == 0.0 and RandomizeSpec().camera_focal_jitter_frac == 0.0
+
+    def set_jitter(pp, f):
+        def mutate(d):
+            d["environment"]["randomize"].update(camera_pp_jitter_px=pp, camera_focal_jitter_frac=f)
+        return mutate
+    back = load_task(_write_variant(tmp_path, set_jitter(7.5, 0.01))).environment.randomize
+    assert (back.camera_pp_jitter_px, back.camera_focal_jitter_frac) == (7.5, 0.01)
+    d = load_task(RED_CUBE).environment.randomize.model_dump(mode="json")
+    assert RandomizeSpec(**d) == load_task(RED_CUBE).environment.randomize       # dump -> load
+
+    def drop(d):
+        r = d["environment"]["randomize"]
+        r.pop("camera_pp_jitter_px"), r.pop("camera_focal_jitter_frac")
+    zero = load_task(_write_variant(tmp_path, set_jitter(0.0, 0.0))).spec_hash()
+    assert zero == load_task(_write_variant(tmp_path, drop)).spec_hash()
+    assert zero != load_task(RED_CUBE).spec_hash()

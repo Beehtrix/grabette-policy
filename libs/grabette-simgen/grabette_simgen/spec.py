@@ -235,9 +235,14 @@ class RandomizeSpec(_Model):
     look_mix: dict[str, LookSourceSpec] | None = None
     distractors: DistractorsSpec = DistractorsSpec()
     camera_jitter_m: float = 0.0
-    # wrist-camera rotation noise (deg, per axis, optical frame) added to a measured unit
-    # mount drawn per episode (randomize.sample_randomization)
+    # wrist-camera rotation noise (deg, per axis, optical frame) around the CAD camera, per
+    # episode (randomize.sample_randomization)
     camera_rot_jitter_deg: float = 0.0
+    # render-only fisheye intrinsics noise per episode (randomize.jitter_intrinsics): principal
+    # point cx, cy each uniform +- this (calibration px, 1296x972) ...
+    camera_pp_jitter_px: float = 0.0
+    # ... and fx, fy scaled by one common factor uniform in 1 +- this
+    camera_focal_jitter_frac: float = 0.0
 
     @model_validator(mode="after")
     def _mix_needs_demo_look(self):
@@ -311,8 +316,9 @@ class TaskSpec(_Model):
             if o.get("detect") is None:
                 o.pop("detect", None)
         rnd = d["environment"]["randomize"]                   # same for an unset rotation noise
-        if rnd.get("camera_rot_jitter_deg") == 0.0:
-            rnd.pop("camera_rot_jitter_deg")
+        for k in ("camera_rot_jitter_deg", "camera_pp_jitter_px", "camera_focal_jitter_frac"):
+            if rnd.get(k) == 0.0:
+                rnd.pop(k)
         if rnd.get("look_mix") is None:                        # same for an unset look mix
             rnd.pop("look_mix", None)
         if rnd["lighting"].get("rig") is None:                 # same for an unset light rig

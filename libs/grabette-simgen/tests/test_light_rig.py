@@ -27,7 +27,6 @@ SCENE = SceneSample(poses={"cube": (0.2, 0.0, 0.0), "tray": (0.2, 0.3, 0.4)}, st
 # a from_demos catalog without files (sampling only): one set
 CATALOG = {"root": "x", "sets": [{"name": "s1", "table_rect": [-0.1, 0.6, -0.5, 0.5], "tone": [1.0, 1.0, 1.0],
                                   "object_rgba": {"cube": [0.8, 0.1, 0.1, 1.0], "tray": [0.1, 0.6, 0.2, 1.0]}}]}
-MOUNTS = [np.array([1.0, 0.0, 0.0]), np.array([0.0, 2.0, 0.0])]
 
 
 def _clearance(pos, scene, target) -> float:
@@ -52,7 +51,7 @@ def _sample(seed, cfg):
     spec = load_task(RED_CUBE)
     looks = CATALOG if cfg.textures.table == "from_demos" else None
     rng = np.random.default_rng(seed)
-    rand = sample_randomization(cfg, SCENE, spec, rng, MOUNTS, looks)
+    rand = sample_randomization(cfg, SCENE, spec, rng, looks)
     return rand, rng.random(4)              # + the parent stream's next draws (the runner's style)
 
 
@@ -186,7 +185,10 @@ def test_spec_hash_without_rig_unchanged():
     spec = load_task(RED_CUBE)
     cfg = _cfg("from_demos", rig=False)
     r = spec.environment.randomize
-    r = r.model_copy(update={"lighting": cfg.lighting})
+    # ... nor the 2026-12-13 camera variability (rotation 1.0 -> 1.5 deg, intrinsics jitter: its
+    # unset fields leave the hash as before)
+    r = r.model_copy(update={"lighting": cfg.lighting, "camera_rot_jitter_deg": 1.0,
+                             "camera_pp_jitter_px": 0.0, "camera_focal_jitter_frac": 0.0})
     # the Task 22 roll cap (solver params) did not exist then either
     solver = [{n: {k: v for k, v in p.items() if k != "approach_roll_cap_deg"}} for c in spec.solver
               for n, p in c.items()]
@@ -205,7 +207,7 @@ def _room_catalog(share):
 
 def _sample_demo(seed, share):
     spec = load_task(RED_CUBE)
-    return sample_randomization(_cfg("from_demos"), SCENE, spec, np.random.default_rng(seed), MOUNTS,
+    return sample_randomization(_cfg("from_demos"), SCENE, spec, np.random.default_rng(seed),
                                 _room_catalog(share))
 
 
@@ -246,7 +248,7 @@ def test_lamps_keep_clear_of_the_hand():
     scene = SceneSample(poses=SCENE.poses, start_T_L=start, table_h0=0.2)
     moved = 0
     for seed in range(200):
-        L = sample_randomization(cfg, scene, spec, np.random.default_rng(seed), MOUNTS).lights
+        L = sample_randomization(cfg, scene, spec, np.random.default_rng(seed)).lights
         for x in L["lights"]:
             assert _clearance(x["pos"], scene, L["target"]) >= rig.lamp_min_dist_m - 1e-9
             moved += np.linalg.norm(np.subtract(x["pos"], L["target"])) > 0.5 + 1e-9
