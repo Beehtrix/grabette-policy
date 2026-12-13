@@ -127,22 +127,34 @@ def test_raw_dcam_left_is_the_urdf_frame(kin, q):
     assert mm < 0.01 and deg < 0.01
 
 
-def test_the_offset_is_applied_once_on_the_control_frame_only(kin):
-    """forward(control) = raw dcam_left . offset, exactly once: IK to P then
-    the raw frame . offset lands on P, while the raw frame itself is 4.7 mm
-    away along its optical axis, no rotation (the default P; what a doubled or
-    missing offset would show). With the 2026-11-28 hand-eye it was ~9.2 mm /
-    ~1.6 deg in the 2026-12-10 models (~14 mm before D1, ~3.6 mm in D1)."""
+def test_the_offset_is_applied_once_on_the_control_frame_only(kin, tmp_path):
+    """forward(control) = raw dcam_left . offset, exactly once. The default P
+    is the raw frame itself (zero offset since 2026-12-12: the IR-left centre =
+    the SLAM frame; 4.7 mm along z on 2026-12-11), so "once" is checked with a
+    non-zero per-device file, the 2026-11-28 hand-eye (OLD_OFFSET): IK to P
+    then the raw frame . offset lands on P, while the raw frame itself is
+    ~9.2 mm / ~1.6 deg away (what a doubled or missing offset would show)."""
     q = QS[1]
     P = kin.forward(q)
     raw = kin.forward(q, frame=DEPTH_CAMERA_FRAME)
     np.testing.assert_allclose(P, raw @ np.array(CONTROL_OFFSET), atol=1e-12)
     mm, deg = _err(raw, P)
-    assert abs(mm - 4.7) < 1e-9 and deg < 1e-9
-    sol = kin.inverse(P, current_joint_positions=QS[1] + 0.05, n_iter=300)
-    mm, _ = _err(kin.forward(sol, frame=DEPTH_CAMERA_FRAME) @ np.array(CONTROL_OFFSET), P)
+    assert mm < 1e-9 and deg < 1e-9                  # the default P is the bare eye
+    f = tmp_path / "old.json"
+    f.write_text(json.dumps({"format": 1, "device": "test", "date": "2026-11-28", "method": "test",
+                             "side": "r", "parent_frame": DEPTH_CAMERA_FRAME,
+                             "model": control_frame.MODEL_FRAMES, "t_mm": [0.451, -3.579, -8.450],
+                             "rotvec_deg": [-1.164, -0.593, -0.872]}))
+    old = Kinematics(camera_calib=f)
+    P = old.forward(q)
+    raw = old.forward(q, frame=DEPTH_CAMERA_FRAME)
+    np.testing.assert_allclose(P, raw @ OLD_OFFSET, atol=1e-12)
+    mm, deg = _err(raw, P)
+    assert 9.1 < mm < 9.3 and 1.5 < deg < 1.7
+    sol = old.inverse(P, current_joint_positions=QS[1] + 0.05, n_iter=300)
+    mm, _ = _err(old.forward(sol, frame=DEPTH_CAMERA_FRAME) @ OLD_OFFSET, P)
     assert mm < 0.5
-    doubled = kin.forward(sol) @ np.array(CONTROL_OFFSET)
+    doubled = old.forward(sol) @ OLD_OFFSET
     assert _err(doubled, P)[0] > 3.0
     assert OPENARM_SPEC.control_offset == CONTROL_OFFSET
     t_mm, rv_deg = control_frame.offset_mm_deg("r")

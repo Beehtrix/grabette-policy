@@ -86,15 +86,16 @@ HANDEYE_T_M = (0.018362000547227588, -0.0029731692653171478, -0.0134970081668420
 
 
 def test_rig_correction_asset():
-    """Since 2026-12-11 the dcam_left correction is the arm's default P (t (0, 0, 4.7) mm in
-    r_dcam_left = t_off (18.000, 0.0257, -0.090) mm in the scene root, no rotation); the
-    2026-11-28 ChArUco hand-eye it replaces (HANDEYE_*) is recorded in its provenance."""
+    """Since 2026-12-12 the dcam_left correction is the arm's default P (zero: P = r_dcam_left,
+    the IR-left centre = t_off (18.000, 0.0257, -4.790) mm in the scene root, no rotation; on
+    2026-12-11 t (0, 0, 4.7) mm, t_off z -0.090 mm); the 2026-11-28 ChArUco hand-eye it
+    replaces (HANDEYE_*) is recorded in its provenance."""
     c = rigmod.rig_correction("dcam_left")
     assert c["pose_origin_rotvec_deg"] == (0.0, 0.0, 0.0)
-    assert c["pose_origin_offset_m"] == (0.018, 2.57e-05, -9e-05)
+    assert c["pose_origin_offset_m"] == (0.018, 2.57e-05, -0.00479)
     assert -0.12 <= c["cam0_time_offset_s"] <= 0.12
     prov = json.loads(rigmod.RIG_CORRECTIONS.read_text())["dcam_left"]["_provenance_pose"]
-    assert prov.startswith("2026-12-11: the arm's DEFAULT P")
+    assert prov.startswith("2026-12-12: the arm's DEFAULT P")
     assert f"dR {list(HANDEYE_DR_DEG)} deg" in prov and "t_off [0.018362000547227588, " in prov
     assert rigmod.rig_correction("oak_l") == {"pose_origin_offset_m": (0.0, 0.0, 0.0),
                                              "pose_origin_rotvec_deg": (0.0, 0.0, 0.0),

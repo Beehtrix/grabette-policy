@@ -32,21 +32,22 @@ from . import names
 log = logging.getLogger(__name__)
 
 # The DEFAULT P (no file given), (t_mm, rotvec_deg) of T_dcamleft_P, the SAME on
-# both sides, each in its own <side>_dcam_left (2026-12-10-dcam-depth frames): on
-# the Orbbec optical axis, 4.7 mm in front of the eye, no rotation (x = 0, so it is
-# the same physical point on the mirrored left unit). A model default, not a
-# per-unit measurement. Source: the mean z (4.675 mm) of the two units' 2026-12-10
-# rig calibrations (per-device fisheye intrinsics + SLAM-vs-board hand-eye):
+# both sides, each in its own <side>_dcam_left (2026-12-10-dcam-depth frames): ZERO,
+# P = the Orbbec IR-left optical centre itself (2026-12-12). That is the SLAM pose
+# frame by construction (offline_vslam's localTransform has no translation), so it
+# is also the same physical point on the mirrored left unit. The 2026-12-10 rig
+# calibrations (per-device fisheye intrinsics + SLAM-vs-board hand-eye):
 #   right grabette-6867809a: t (-0.72, 1.77, 5.51) mm, rotvec (-0.05, 0, -0.55) deg;
-#   left  grabette-95f652dc: t (-1.04, -0.44, 3.84) mm, rotvec (-0.47, -0.07, -0.04) deg.
-# Their residuals to it (<= 1.8 mm lateral, <= 0.9 mm z, <= 0.55 deg) are below the
-# calibration noise (z +-4 mm between takes, lateral +-2 mm, rotation < 0.6 deg) and
-# belong to per-device calibration files. Replaces the right-only 2026-11-28 ChArUco
-# hand-eye file (generic fisheye intrinsics, 2.3 % short in focal: t (0.451, -3.579,
-# -8.450) mm, rotvec (-1.164, -0.593, -0.872) deg here; 13.6 mm / 1.57 deg from this
-# P) and the
-# left identity.
-DEFAULT_OFFSET = ((0.0, 0.0, 4.7), (0.0, 0.0, 0.0))
+#   left  grabette-95f652dc: t (-1.04, -0.44, 3.84) mm, rotvec (-0.47, -0.07, -0.04) deg
+# are hand-eye bias, not physical: the board rig calibration matches the corrected
+# CAD (0.25-0.75 deg, <= 0.5 mm on both units) and silhouette fits showed no camera
+# mount correction is warranted. Their mean z (4.7 mm) was the default on
+# 2026-12-11 only. Replaces the right-only 2026-11-28 ChArUco hand-eye file
+# (generic fisheye intrinsics, 2.3 % short in focal: t (0.451, -3.579, -8.450) mm,
+# rotvec (-1.164, -0.593, -0.872) deg here; 9.2 mm / 1.57 deg from this P) and the
+# left identity. Being the identity, it equals the explicit "none" except for the
+# warning that one logs.
+DEFAULT_OFFSET = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
 NONE = "none"                       # explicit identity (no calibration)
 # The model frames a calibration must be expressed in: the FIRST word of its
 # "model" field. Since 2026-12-10 the dcam eyes sit 4.790 mm further back along

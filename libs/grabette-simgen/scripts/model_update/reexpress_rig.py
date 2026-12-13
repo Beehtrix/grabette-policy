@@ -10,7 +10,7 @@ root), the same physical P is
 
 Prints Delta, (t_off', dR') and P in r_dcam_left (T_r_dcam_left<-P) next to the
 value control_frame.py gives (its DEFAULT_OFFSET, the default P; in the 2026-12-10
-depth-corrected r_dcam_left: t (0, 0, 4.7) mm, no rotation).
+depth-corrected r_dcam_left: zero, P = r_dcam_left; t (0, 0, 4.7) mm on 2026-12-11).
 
 Usage: python reexpress_rig.py [SCENE_XML [RIG_CORRECTIONS_JSON]]   (default: the package's)
 """

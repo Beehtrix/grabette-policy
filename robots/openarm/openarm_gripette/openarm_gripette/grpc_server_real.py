@@ -317,7 +317,7 @@ def parse_args():
         help="Per-device hand-eye calibration JSON giving the control frame P in the "
         "depth-corrected <side>_dcam_left (openarm_gripette_model.control_frame.load_calibration "
         "format; its side must match --side). Default: control_frame.DEFAULT_OFFSET, the "
-        "same on both sides (t (0, 0, 4.7) mm on the Orbbec optical axis, no rotation). "
+        "same on both sides (zero: P = the Orbbec IR-left optical centre, the SLAM frame). "
         "'none' = identity (P = <side>_dcam_left). Measure each Gripette on the arm "
         "(ChArUco) and pass its file here.",
     )

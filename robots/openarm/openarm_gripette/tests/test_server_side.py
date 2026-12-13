@@ -105,8 +105,9 @@ def test_left_server_runs_l_openarm_and_l_control(monkeypatch, caplog):
     assert kin.joint_names == list(names.arm_joints("l"))
     assert kin.spec.control_frame == names.control_frame("l")
     assert kin.spec.control_base_frame == names.depth_camera_frame("l")
-    # The default P, the same offset as the right, in l_dcam_left; calibrated: no warning.
-    assert kin.spec.control_offset == tuple(tuple(r) for r in cf.offset_matrix("r")) != IDENTITY
+    # The default P, the same offset as the right (zero since 2026-12-12: P = the IR-left
+    # centre), in l_dcam_left; calibrated: no warning.
+    assert kin.spec.control_offset == tuple(tuple(r) for r in cf.offset_matrix("r")) == IDENTITY
     assert "no hand-eye calibration" not in caplog.text
     q = np.array(srv.HOME_JOINTS_RAD)
     np.testing.assert_allclose(kin.forward(q), kin.forward(q, names.depth_camera_frame("l"))

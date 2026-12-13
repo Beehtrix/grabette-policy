@@ -21,35 +21,33 @@ RIG_2026_12_10 = {"r": ((-0.72, 1.77, 5.51), (-0.05, 0.0, -0.55)),
 
 @pytest.mark.parametrize("side", names.SIDES)
 def test_default_is_the_same_on_both_sides_no_warning(side, caplog):
-    """The default P: t (0, 0, 4.7) mm on the optical axis, no rotation, in each side's own
-    dcam_left; calibrated (no identity warning)."""
+    """The default P: zero offset (the Orbbec IR-left optical centre = the SLAM pose frame),
+    in each side's own dcam_left; calibrated (no identity warning, unlike "none")."""
     with caplog.at_level(logging.WARNING):
-        assert cf.offset_mm_deg(side) == cf.DEFAULT_OFFSET == ((0.0, 0.0, 4.7), (0.0, 0.0, 0.0))
+        assert cf.offset_mm_deg(side) == cf.DEFAULT_OFFSET == ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
         M = cf.offset_matrix(side)
     assert caplog.text == ""
-    assert M == [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0047], [0.0, 0.0, 0.0, 1.0]]
+    assert M == [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
 
 
-def test_default_is_the_rig_calibrations_mean_z_residuals_below_noise():
-    """Provenance of DEFAULT_OFFSET: z = the mean of the two units' (4.675 mm, rounded to 4.7);
-    their residuals (<= 1.8 mm lateral, <= 0.9 mm z, <= 0.55 deg per axis) are below the
-    calibration noise (lateral +-2 mm, z +-4 mm, rotation < 0.6 deg)."""
-    t0 = cf.DEFAULT_OFFSET[0]
-    assert t0[2] == pytest.approx(sum(t[2] for t, _ in RIG_2026_12_10.values()) / 2, abs=0.05)
-    for t, rv in RIG_2026_12_10.values():
-        assert max(abs(t[0] - t0[0]), abs(t[1] - t0[1])) <= 1.8
-        assert abs(t[2] - t0[2]) <= 0.9
+def test_rig_calibrations_are_bias_not_the_default():
+    """History of DEFAULT_OFFSET: on 2026-12-11 it was t (0, 0, 4.7) mm, the mean z of the two
+    units' rig calibrations (4.675 mm); since 2026-12-12 it is zero (SLAM frame = IR-left
+    centre; that z was hand-eye bias). Their rotations stay small (< 0.6 deg)."""
+    assert sum(t[2] for t, _ in RIG_2026_12_10.values()) / 2 == pytest.approx(4.7, abs=0.05)
+    assert cf.DEFAULT_OFFSET[0] == (0.0, 0.0, 0.0)
+    for _, rv in RIG_2026_12_10.values():
         assert max(map(abs, rv)) <= 0.55 and sum(x * x for x in rv) ** 0.5 < 0.6
 
 
 def test_the_2026_11_28_right_file_in_the_new_frames():
     """The superseded right default (2026-11-28 ChArUco hand-eye, generic fisheye intrinsics)
-    converts exactly into the 2026-12-10 frames (z + 4.790 mm) and is 13.6 mm / 1.57 deg from
-    the default P, mostly along the optical axis (z -8.450 -> +4.700 mm)."""
+    converts exactly into the 2026-12-10 frames (z + 4.790 mm) and is 9.2 mm / 1.57 deg from
+    the default P, mostly along the optical axis (z -8.450 -> 0 mm)."""
     t = (PRE_D1[0][0], PRE_D1[0][1], PRE_D1[0][2] + DEPTH_MM)
     assert t[2] == pytest.approx(-8.450, abs=1e-12)
     d = [a - b for a, b in zip(cf.DEFAULT_OFFSET[0], t)]
-    assert 13.6 < sum(x * x for x in d) ** 0.5 < 13.7 and d[2] == pytest.approx(13.15, abs=1e-9)
+    assert 9.1 < sum(x * x for x in d) ** 0.5 < 9.2 and d[2] == pytest.approx(8.45, abs=1e-9)
     assert 1.56 < sum(x * x for x in PRE_D1[1]) ** 0.5 < 1.58
 
 

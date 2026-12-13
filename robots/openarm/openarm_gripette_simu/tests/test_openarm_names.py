@@ -482,7 +482,7 @@ def test_snapshot_matches_the_dcam_reference():
     along their own z), with the 2026-11-28 calibration file re-expressed (the
     control pose repo/fk_control_pose unchanged, <= 1e-9); since 2026-12-11 its
     control arrays (repo/fk_control_pose, repo/ik/*/control) are the default P's
-    (control_frame.DEFAULT_OFFSET), nothing else regenerated. snapshot_d1 vs
+    (control_frame.DEFAULT_OFFSET; zero since 2026-12-12), nothing else regenerated. snapshot_d1 vs
     snapshot_n2 (2026-12-03, task N2): the eyes, 13.240 mm. The pre-N2
     references (snapshot_before/after) are the record of the rename only: the
     geometry changed since, every difference is listed by model_diff.py."""

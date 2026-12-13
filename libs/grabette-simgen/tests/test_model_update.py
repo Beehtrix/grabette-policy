@@ -96,11 +96,11 @@ def test_proximal_sign_kept():
 
 def test_rig_correction_in_r_dcam_left():
     """rig_corrections["dcam_left"] (relative to the unchanged root) is the arm's default P
-    (control_frame.DEFAULT_OFFSET, 2026-12-11): t_off (18.000, 0.0257, -0.090) mm, dR = 0, i.e.
-    r_dcam_left's (18.000, 0.0257, -4.790) mm in the root plus the default's 4.700 mm along z.
-    Re-expressed in the depth-corrected r_dcam_left (documented in its _provenance_r_dcam_left) it
-    is t_off (0, 0, 4.700) mm, and P in r_dcam_left is the default offset to 1e-9 mm / deg.
-    History: the 2026-11-28 hand-eye (t_off (18.362, -2.973, -13.497) mm in the root) read
+    (control_frame.DEFAULT_OFFSET, zero since 2026-12-12): t_off (18.000, 0.0257, -4.790) mm,
+    dR = 0, i.e. r_dcam_left's position in the root (2026-12-11, default 4.7 mm along z:
+    -0.090 mm). Re-expressed in the depth-corrected r_dcam_left (documented in its
+    _provenance_r_dcam_left) it is t_off 0, and P in r_dcam_left is the default offset to 1e-9
+    mm / deg. History: the 2026-11-28 hand-eye (t_off (18.362, -2.973, -13.497) mm in the root) read
     (0.4157, -3.3715, -8.5253) mm in the 2026-12-10 r_dcam_left (D1, 13.240 mm: (0.5045, -3.5425,
     -0.0775) mm; before D1: (0.3654, -3.2745, -13.3140) mm), P 0.03 mm from its arm file."""
     import sys
@@ -108,10 +108,10 @@ def test_rig_correction_in_r_dcam_left():
     from reexpress_rig import delta, reexpress
     from openarm_gripette_model.control_frame import offset_mm_deg
     raw = json.loads(rigmod.RIG_CORRECTIONS.read_text())["dcam_left"]
-    assert raw["pose_origin_offset_m"] == [0.018, 2.57e-05, -9e-05]
+    assert raw["pose_origin_offset_m"] == [0.018, 2.57e-05, -0.00479]
     assert raw["pose_origin_rotvec_deg"] == [0.0, 0.0, 0.0]
     t2, rv2, T_P = reexpress(raw, delta(rigmod.SCENES["dcam_left"]))
-    np.testing.assert_allclose(t2 * 1e3, [0.0, 0.0, 4.7], atol=1e-9)
+    np.testing.assert_allclose(t2 * 1e3, [0.0, 0.0, 0.0], atol=1e-9)
     np.testing.assert_allclose(rv2, raw["pose_origin_rotvec_deg"], atol=1e-9)
     for side in ("r", "l"):                       # the default is the same on both sides
         t_mm, rv_deg = offset_mm_deg(side)

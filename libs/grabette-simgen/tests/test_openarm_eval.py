@@ -114,17 +114,26 @@ def test_dataset_pose_lands_where_it_did():
     """#42 S1 gate: a dataset pose of P puts the arm's wrist camera, gripper_center, thumb_tip and
     finger_tip at the same physical place as before the model update (032dd50: oak_l site . X,
     X found by matching the wrist cameras), pinned here from the S1 before-snapshot
-    (scripts/model_update/before/geom.npz "arm/*", poses in P): within 0.05 mm / 0.01 deg."""
+    (scripts/model_update/before/geom.npz "arm/*", poses in P): within 0.05 mm / 0.01 deg.
+    The pins are in the P of then (the 2026-11-28 hand-eye, OLD_P below); since the default P
+    (2026-12-11; zero offset, the IR-left centre, since 2026-12-12) they are re-expressed in
+    today's P: the physical places did not move, the frame they are read in did."""
     from grabette_simgen.embodiments.openarm import _arm_tools, control_in_world
+    from openarm_gripette_model.control_frame import offset_matrix
     _, m, _ = _arm_tools()
     d = mujoco.MjData(m)
     mujoco.mj_kinematics(m, d)
     T_Pw = np.linalg.inv(control_in_world(m, d))
+    # the 2026-11-28 hand-eye P in the 2026-12-10 r_dcam_left (as test_model_update), and today's P there
+    OLD_P = _T(Rotation.from_rotvec(np.radians([-1.164, -0.593, -0.872])).as_matrix(),
+               np.array([0.451, -3.579, -8.450]) * 1e-3)
+    T_newP_oldP = np.linalg.inv(np.array(offset_matrix("r"))) @ OLD_P
     for n, (t_mm, rv_deg) in BEFORE_ARM_IN_P.items():
         s = m.site(n).id
         A = T_Pw @ _T(d.site_xmat[s].reshape(3, 3), d.site_xpos[s])
-        assert np.linalg.norm(A[:3, 3] * 1e3 - t_mm) < 0.05, n
-        assert _rot_deg(A[:3, :3], Rotation.from_rotvec(np.radians(rv_deg)).as_matrix()) < 0.01, n
+        B = T_newP_oldP @ _T(Rotation.from_rotvec(np.radians(rv_deg)).as_matrix(), np.array(t_mm) * 1e-3)
+        assert np.linalg.norm(A[:3, 3] - B[:3, 3]) * 1e3 < 0.05, n
+        assert _rot_deg(A[:3, :3], B[:3, :3]) < 0.01, n
 
 
 def test_placement_round_trip():
@@ -199,8 +208,10 @@ def test_same_scene_as_floating():
     B = cam_in_P(ef, simeval.pose_from_root(ef._T_world_root(), ef.off, ef.rv))
     # #42 S1: the arm's P is the kinematics' (control_frame.py, rounded to 0.001 mm / deg), the
     # floating one the rig correction's: 0.0005 mm / 0.0006 deg apart (was 1e-6 / 1e-5 when X was
-    # fitted by matching these cameras)
-    assert np.linalg.norm(A[:3, 3] - B[:3, 3]) < 5e-6 and _rot_deg(A[:3, :3], B[:3, :3]) < 0.001
+    # fitted by matching these cameras). Since P = the IR-left centre (2026-12-12) each P is its
+    # own model's eye: 0.028 mm apart, the CAD eye-height gap Grabette vs Gripette, previously
+    # absorbed by the shared 2026-11-28 hand-eye; hence 5e-5 m (was 5e-6).
+    assert np.linalg.norm(A[:3, 3] - B[:3, 3]) < 5e-5 and _rot_deg(A[:3, :3], B[:3, :3]) < 0.001
     # the start: the arm's anchor within 1 mm / 1 deg of the floating one (both settle)
     T = np.linalg.inv(ef.T_wP0) @ ea.T_wP0
     assert np.linalg.norm(T[:3, 3]) < 1e-3 and _rot_deg(np.eye(3), T[:3, :3]) < 1.0

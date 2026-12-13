@@ -95,7 +95,8 @@ DIST = m.body(m.joint(DIST_J).bodyid[0]).name
 
 # The root: P = dcam_left . T_dcamleft_P (control_frame.offset_matrix: the default
 # offset, control_frame.DEFAULT_OFFSET): regenerate after changing it (2026-12-11:
-# the default P moved P 13.6 mm from the 2026-11-28 hand-eye's).
+# the default P moved P 13.6 mm from the 2026-11-28 hand-eye's; 2026-12-12: zero,
+# P = the bare r_dcam_left, 4.7 mm back along its optical axis).
 T_off = np.array(control_frame.offset_matrix(SIDE))
 off = (T_off[:3, 3], q_of(T_off[:3, :3]))
 ROOT_to_P = mul(*spose(names.depth_camera_frame(SIDE)), *off)
