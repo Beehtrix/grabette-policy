@@ -11,6 +11,7 @@ import json
 import logging
 import math
 import sys
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -19,6 +20,11 @@ pytest.importorskip("lerobot")
 pytest.importorskip("placo")
 
 from openarm_gripette import grpc_server_real as srv  # noqa: E402
+from openarm_gripette.config_openarm7_follower import (  # noqa: E402
+    LEFT_DEFAULT_JOINTS_LIMITS,
+    RIGHT_DEFAULT_JOINTS_LIMITS,
+)
+from openarm_gripette_simu.kinematics import driver_ik_limits  # noqa: E402
 from openarm_gripette_model import OPENARM_LEFT_DIR, OPENARM_RIGHT_DIR, names  # noqa: E402
 from openarm_gripette_model import control_frame as cf  # noqa: E402
 from openarm_gripette_simu.kinematics import OPENARM_SPEC  # noqa: E402
@@ -41,6 +47,8 @@ class FakeFollower:
     """OpenArm7Follower stand-in: joint_i reads 10*i degrees; records actions."""
 
     def __init__(self, config):
+        # the per-side driver limits, as OpenArm7Follower.__init__ sets them
+        config.joint_limits = {"left": LEFT_DEFAULT_JOINTS_LIMITS, "right": RIGHT_DEFAULT_JOINTS_LIMITS}[config.side]
         self.config = config
         self.bus = FakeBus()
         self.actions = []
@@ -124,7 +132,8 @@ def test_right_server_is_unchanged(monkeypatch):
     got = run_main(monkeypatch)    # defaults: --side right
     kin, arm = got["kin"], got["arm"]
     assert got["robot"].config.side == "right"
-    assert kin.spec is OPENARM_SPEC                       # the very same spec object
+    # OPENARM_SPEC but for its IK limits: the driver's own (test_ik_limits_are_the_drivers)
+    assert replace(kin.spec, joint_limits=OPENARM_SPEC.joint_limits) == OPENARM_SPEC
     assert kin.spec.model_dir == str(OPENARM_RIGHT_DIR)
     assert kin.spec.control_offset == tuple(tuple(r) for r in cf.offset_matrix("r"))
     assert srv.default_arm_joint_map("r") == srv.DEFAULT_ARM_JOINT_MAP
@@ -161,3 +170,45 @@ def test_the_right_calibration_file_is_refused_on_the_left(monkeypatch, tmp_path
 def test_a_right_joint_map_is_refused_on_the_left(monkeypatch):
     with pytest.raises(ValueError, match=names.arm_joints("l")[0]):
         run_main(monkeypatch, "--side", "left", "--arm_joint_map", *srv.DEFAULT_ARM_JOINT_MAP)
+
+
+# Two arm configurations (deg) on a path of the Gripette into the pedestal column (copied from
+# openarm_gripette_simu tests/test_collision_gate.py COLUMN_PATH_DEG): ~10 mm clear, -8 mm through it.
+COLUMN_CLEAR = np.radians([-71.44, -6.0, -11.29, 111.81, -9.94, -8.13, 49.04])
+COLUMN_HIT = np.radians([-70.35, -6.0, -16.85, 110.17, -11.81, -13.53, 48.59])
+
+
+def test_ik_limits_are_the_drivers(monkeypatch):
+    """The server IK limits are the limits the driver itself clips to (config.joint_limits after
+    OpenArm7Follower set the side defaults), shrunk by 3 deg: driver_ik_limits, as the demos."""
+    right = run_main(monkeypatch)["kin"]
+    assert right.spec.joint_limits == driver_ik_limits([RIGHT_DEFAULT_JOINTS_LIMITS[f"joint_{i}"] for i in range(1, 8)])
+    left = run_main(monkeypatch, "--side", "left")["kin"]
+    assert left.spec.joint_limits == driver_ik_limits(
+        [LEFT_DEFAULT_JOINTS_LIMITS[f"joint_{i}"] for i in range(1, 8)], side="l")
+
+
+def test_collision_gate_armed_on_the_right(monkeypatch, caplog):
+    """Right arm: the servicer gets the collision gate (self + pedestal, 10 mm by default); the
+    Gripette into the column is refused, a clear pose passes."""
+    with caplog.at_level(logging.INFO):
+        got = run_main(monkeypatch)
+    gate = got["servicer_kw"]["joint_gate"]
+    assert gate is not None and "Collision gate armed: 10 mm" in caplog.text
+    assert gate(COLUMN_CLEAR) is None and gate(srv.HOME_JOINTS_RAD) is None
+    r = gate(COLUMN_HIT)
+    assert r.startswith("body collision") and names.BASE_LINK in r
+    wide = run_main(monkeypatch, "--collision_margin_mm", "20")["servicer_kw"]["joint_gate"]
+    assert wide(COLUMN_CLEAR) is not None                  # ~10 mm clear: inside a 20 mm margin
+
+
+def test_collision_gate_off_or_unavailable(monkeypatch, caplog):
+    """--no_collision_gate: no gate, said loudly. Left arm: the gate model is right-only, so no gate
+    and an ERROR saying the arm runs unguarded (as before this gate existed)."""
+    with caplog.at_level(logging.WARNING):
+        assert run_main(monkeypatch, "--no_collision_gate")["servicer_kw"]["joint_gate"] is None
+    assert "collision gate is OFF" in caplog.text
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        assert run_main(monkeypatch, "--side", "left")["servicer_kw"]["joint_gate"] is None
+    assert any(r.levelno == logging.ERROR and "UNAVAILABLE" in r.getMessage() for r in caplog.records)

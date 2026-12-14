@@ -145,6 +145,41 @@ def test_exclude_argument(gate):
     assert all(set(g.pair) != wrist for g in gate.gaps(q).values())
 
 
+# Arm joints (deg, ARM_JOINT_NAMES order) along a path of the Gripette into the pedestal column: from
+# HOME (0, 0, 0, 90, 0, 0, 0), P moved to x ~ 0 then toward the column in 5 mm steps, through the
+# server's driver-limited IK (test_arm_gate_servicer.py; /home/steve/Data/rig_calib/armgate/
+# servicer_probe.py). Closest checked pair: base_link / r_link7, gap 10 (clear), 6.4, 1.6, -8.2 mm.
+COLUMN_PATH_DEG = {
+    "clear": [-71.44, -6.0, -11.29, 111.81, -9.94, -8.13, 49.04],
+    "near": [-71.22, -6.0, -12.69, 111.45, -10.43, -9.47, 48.95],
+    "inside": [-70.96, -6.0, -14.08, 111.05, -10.91, -10.81, 48.84],
+    "hit": [-70.35, -6.0, -16.85, 110.17, -11.81, -13.53, 48.59],
+}
+COLUMN_PATH = {k: np.radians(v) for k, v in COLUMN_PATH_DEG.items()}
+
+
+def test_joint_gate_refuses_gripette_into_pedestal(gate):
+    """as_joint_gate (the ArmServicer hook): the Gripette into the pedestal column is refused with
+    the pair named; a clear configuration passes."""
+    jg = gate.as_joint_gate()
+    assert jg(COLUMN_PATH["clear"]) is None and jg(np.zeros(7)) is None
+    for k in ("near", "inside", "hit"):
+        r = jg(COLUMN_PATH[k])
+        assert r is not None and r.startswith("body collision"), (k, r)
+        assert names.BASE_LINK in r and GRIPETTE_ROOT_BODY in r
+
+
+def test_joint_gate_allows_a_retreat():
+    """With the measured joints inside the margin, a solution closer still is refused, one farther
+    away (even if still inside the margin) passes: the arm can always leave (rebot pattern)."""
+    g = ArmCollisionGate()
+    jg = g.as_joint_gate(current_joints=lambda: COLUMN_PATH["inside"])
+    assert jg(COLUMN_PATH["hit"]) is not None
+    assert jg(COLUMN_PATH["near"]) is None                  # 6.4 mm > 1.6 mm: retreating
+    assert jg(COLUMN_PATH["clear"]) is None
+    assert g.as_joint_gate()(COLUMN_PATH["near"]) is not None   # no measured joints: refused
+
+
 def test_margin_default():
     g = ArmCollisionGate()
     assert g.margin == GATE_MARGIN == g.detect

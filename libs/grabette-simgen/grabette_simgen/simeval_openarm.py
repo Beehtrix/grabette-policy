@@ -20,11 +20,14 @@ through the REAL ROBOT's control path:
   former values ("oak_l", "pose") are accepted as deprecated aliases of "control" (a warning):
   they now drive the same frame.
 * server: gripette_core.arm_service.ArmServicer itself (the class grpc_server_real runs), with
-  grpc_server_real's defaults: Placo IK of OPENARM_SPEC (wrist roll limited to ROLL_IK_LIMIT)
-  with position / orientation weights 100 / 10, 500 iterations seeded from the last commanded
-  joints; the target-lead guard at 80 mm, the IK-jump watchdog (15 deg, latch after 2),
-  re-sync of the integrator to FK(IK). Its interpolation thread is stopped and its body (exp.
-  approach, alpha 0.3) run here at 50 Hz of SIM time.
+  grpc_server_real's defaults: Placo IK of OPENARM_SPEC limited to the driver's joint limits
+  minus 3 deg (kinematics.driver_ik_limits, as the demos' placement search) with position /
+  orientation weights 100 / 10, 500 iterations seeded from the last commanded joints; the
+  target-lead guard at 80 mm, the IK-jump watchdog (15 deg, latch after 2), the collision gate
+  (ArmCollisionGate.as_joint_gate, 10 mm, self + base + the episode's table: a refused command is
+  rolled back and the arm holds, counted as rejects["gate"]), re-sync of the integrator to
+  FK(IK). Its interpolation thread is stopped and its body (interp_mode: exp, alpha 0.3, by
+  default; the real server's default is ff2) run here at 50 Hz of SIM time.
 * driver (openarm_gripette.OpenArm7Follower.send_action): every interpolator command is
   clipped to RIGHT_DEFAULT_JOINTS_LIMITS (wrist roll +-40 deg) and then to +-8 deg from the
   present position (max_relative_target), then MuJoCo's joint position actuators (the arm
@@ -43,7 +46,9 @@ GATE_MARGIN by kind (self / body / table), the closest gap and pair, recorded an
 with each other (robot.xml collision class: contype 2, conaffinity 1), so a self- or base
 collision would pass through: when a self / body pair actually interpenetrates (hull distance
 < 0, confirmed on the exact meshes: ArmCollisionGate.mesh_distance), the episode ends with
-reason `arm_collision` (the real arm would have hit itself).
+reason `arm_collision` (the real arm would have hit itself). The server's gate (above) refuses
+such commands before they are sent; what can still collide is the measured arm going past the
+accepted targets (tracking, interpolation).
 """
 import contextlib
 import io
@@ -162,7 +167,7 @@ class OpenArmEvalEnv(SimEvalEnv):
                  control_frame: str = "control", stored_placements: dict | None = None,
                  interp_mode: str = "exp"):
         """interp_mode: the server's joint interpolator (gripette_core.arm_service.INTERP_MODES;
-        "exp" = grpc_server_real's default). start: as SimEvalEnv ("rest": the scene's start pose; "record": the generated
+        recorded in the episode stats; grpc_server_real's default is "ff2"). start: as SimEvalEnv ("rest": the scene's start pose; "record": the generated
         record's frame 0, from the plan). control_frame: "control" (the real stack's control
         frame = P; "oak_l" / "pose": deprecated aliases, see the module doc). stored_placements: {seed:
         ArmReach json} (a replayed dataset's meta/simgen.json "arm_placement"): per_episode
@@ -175,9 +180,12 @@ class OpenArmEvalEnv(SimEvalEnv):
         self.interp_mode = interp_mode
         self._T_P_rig = np.linalg.inv(emb.T_rig_P)           # the rig's pose frame in P (rig.P_in_pose_frame)
         with contextlib.redirect_stdout(io.StringIO()):
-            from openarm_gripette_simu.kinematics import ARM_JOINT_NAMES, Kinematics
+            from openarm_gripette.config_openarm7_follower import RIGHT_DEFAULT_JOINTS_LIMITS as LIM
+            from openarm_gripette_simu.kinematics import ARM_JOINT_NAMES, Kinematics, driver_ik_limits
+            # grpc_server_real: IK limited to the driver's limits (the ones SimArm clips to)
             self._kin = Kinematics(position_weight=IK_POSITION_WEIGHT,
-                                   orientation_weight=IK_ORIENTATION_WEIGHT)
+                                   orientation_weight=IK_ORIENTATION_WEIGHT,
+                                   joint_limits=driver_ik_limits([LIM[j] for j in DRIVER_JOINTS]))
         pm = self._kin.robot.model
         idx = [self._kin.robot.get_joint_offset(n) for n in ARM_JOINT_NAMES]
         self._q_lo = np.array([pm.lowerPositionLimit[i] for i in idx])
@@ -187,6 +195,7 @@ class OpenArmEvalEnv(SimEvalEnv):
         self.invalid_start = None
         from openarm_gripette_simu.collision_gate import ArmCollisionGate
         self._gate = ArmCollisionGate(detect=GATE_GAP_CAP)    # per-frame check, measured joints (Task 25)
+        self._srv_gate = ArmCollisionGate()                   # the server's joint_gate (grpc_server_real)
 
     # --- episode ---------------------------------------------------------------
     def reset(self, seed: int, third_person: bool = False) -> dict | None:
@@ -237,6 +246,7 @@ class OpenArmEvalEnv(SimEvalEnv):
         from openarm_gripette_simu.pedestal import PedestalClearance
         self._ped = PedestalClearance(m)
         self._gate.table_z = self.emb.table_z                # the table top in the robot base frame
+        self._srv_gate.table_z = self.emb.table_z
         self._picked = [p["object"] for call in self.spec.solver for n, p in call.items() if n == "pick"]
         self._noise = np.random.default_rng([int(seed), OBS_NOISE_STREAM])
         self.grip_cmd = np.zeros(2)
@@ -253,6 +263,7 @@ class OpenArmEvalEnv(SimEvalEnv):
                                interp_alpha=INTERP_ALPHA, max_ik_jump_deg=MAX_IK_JUMP_DEG,
                                max_ik_jump_violations=MAX_IK_JUMP_VIOLATIONS,
                                max_target_lead_mm=MAX_TARGET_LEAD_MM, interp_mode=self.interp_mode,
+                               joint_gate=self._srv_gate.as_joint_gate(current_joints=self._arm.get_positions),
                                clock=lambda: self.t_sim)    # targets stamped in sim time
         self.srv.stop()                                     # its thread: run on sim time instead
         self.srv._current_cmd_joints = pl.q0.copy()
@@ -278,7 +289,7 @@ class OpenArmEvalEnv(SimEvalEnv):
         self._ok_run = 0
         self.contact_frames, self.contact_max, self.contact_first_s = 0, 0.0, None
         self.start_penetration = False
-        self.rejects = {"ik_jump": 0, "target_lead": 0, "contact_relax": 0, "ik_error": 0, "other": 0}
+        self.rejects = {"ik_jump": 0, "target_lead": 0, "contact_relax": 0, "ik_error": 0, "gate": 0, "other": 0}
         self.frozen = False
         self.div_mm = self.div_deg = 0.0
         self.unreachable_frames = 0
@@ -322,7 +333,7 @@ class OpenArmEvalEnv(SimEvalEnv):
                 self.frozen = True
             kind = ("ik_jump" if e.startswith("IK jump") else "target_lead" if e.startswith("target lead")
                     else "contact_relax" if e.startswith("contact") else "ik_error" if e.startswith("IK failed")
-                    else None if "frozen" in e else "other")
+                    else "gate" if e.startswith("blocked") else None if "frozen" in e else "other")
             if kind is not None:
                 self.rejects[kind] += 1
         # gripper: as the floating eval (decode, real path's command clamp, servo model); the
@@ -394,6 +405,7 @@ class OpenArmEvalEnv(SimEvalEnv):
         flags = self.arm_flags()
         s["arm"] = {
             "control_frame": self.control_frame,
+            "interp_mode": self.interp_mode,
             "placement": None if pl is None else {
                 "nominal": self.emb.placement_name, "feasible": pl.feasible, "delta": None if pl.delta is None else list(pl.delta),
                 "corrected": pl.corrected, "reasons": pl.reasons,
@@ -582,6 +594,7 @@ def summary_extra(results: list[dict]) -> dict:
     med = (lambda xs: float(np.median(xs)) if xs else None)
     return {"arm": {
         "control_frame": valid[0]["arm"]["control_frame"] if valid else None,
+        "interp_mode": valid[0]["arm"].get("interp_mode") if valid else None,
         "nominal_placement": placed[0]["arm"]["placement"].get("nominal") if placed else None,
         "placed_seeds": len(placed),
         "corrected_seeds": [r["seed"] for r in placed if r["arm"]["placement"]["corrected"]],

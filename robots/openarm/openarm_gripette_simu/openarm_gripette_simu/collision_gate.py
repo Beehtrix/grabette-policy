@@ -2,7 +2,8 @@
 
 One gate, `ArmCollisionGate`, for every place that must keep the arm out of collisions: the
 per-episode placement search of the sim data generation, the sim eval's per-frame check, and
-later the real server's `joint_gate` hook (gripette_core.arm_service.ArmServicer): an instance
+the servers' `joint_gate` hook (gripette_core.arm_service.ArmServicer; `as_joint_gate`, used by
+grpc_server_real and the sim eval's server): an instance
 is a plain callable `q (7 arm joints, ArmSpec order, rad) -> reason str | None`, so MuJoCo stays
 in this package and out of gripette-core.
 
@@ -255,12 +256,35 @@ class ArmCollisionGate:
         g = self.gap(q, fingers)
         if g.dist >= self.margin:
             return None
+        return self._reason(g)
+
+    def _reason(self, g: Gap) -> str:
         return f"{g.kind} collision {g.dist * 1000:.1f} mm < {self.margin * 1000:.0f} mm: {g.pair[0]} / {g.pair[1]}"
 
     def __call__(self, q) -> str | None:
         """`joint_gate` form (gripette_core ArmServicer): arm joints -> reason or None (fingers
         taken open)."""
         return self.check(q)
+
+    def as_joint_gate(self, current_joints=None):
+        """A `joint_gate` for gripette_core's ArmServicer: arm joints -> reason or None (fingers
+        taken open: the arm server does not know the Gripette's finger state).
+
+        current_joints: a callable returning the arm's MEASURED joints. Given, a solution inside
+        the margin still passes when its closest gap is larger than the measured configuration's
+        (a retreat), as rebot's GeomClearance.as_joint_gate: an arm that ended up inside the
+        margin (tracking overshoot) must be able to leave it, not be deadlocked by a gate that
+        refuses every escape. Safe: a larger closest gap means no checked pair gets closer than
+        the closest one already is."""
+        def gate(q):
+            g = self.gap(q)
+            if g.dist >= self.margin:
+                return None
+            if current_joints is not None and g.dist > self.gap(current_joints()).dist:
+                return None                                 # retreating: always allowed
+            return self._reason(g)
+
+        return gate
 
 
 def _contained_geoms(m: mujoco.MjModel, tol: float = 1e-6) -> set[str]:
