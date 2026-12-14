@@ -85,6 +85,9 @@ DEFAULT_ARM_JOINT_MAP = default_arm_joint_map("r")
 
 # Collision gate margin (mm): the gate's own default, justified in collision_gate.py.
 COLLISION_MARGIN_MM = GATE_MARGIN * 1000.0
+# Latch after this long of uninterrupted gate refusals (s): the policy is pushing into the
+# obstacle, not passing by it.
+COLLISION_GATE_LATCH_S = 1.0
 
 # LeRobot's OpenArm driver uses degrees; simulator/policy use radians.
 DEG_TO_RAD = np.pi / 180.0
@@ -327,6 +330,15 @@ def parse_args():
         "increase the clearance are always allowed.",
     )
     p.add_argument(
+        "--collision_gate_latch_s",
+        type=float,
+        default=COLLISION_GATE_LATCH_S,
+        help="Collision gate latch: when the gate has refused every command for this long (s; any "
+        "accepted command restarts the timer), the arm latches as for the IK-jump watchdog: it "
+        "holds and every command is refused ('motion frozen (collision gate latch ...)') until "
+        "Reset; evaluate.py ends the episode. <= 0 disables the latch (refusals then just hold).",
+    )
+    p.add_argument(
         "--no_collision_gate",
         action="store_true",
         help="Run WITHOUT the collision gate. The IK-jump watchdog still catches branch flips, but "
@@ -387,7 +399,8 @@ def build_collision_gate(args, side: str, arm_iface):
     logger.info(
         f"Collision gate armed: {args.collision_margin_mm:.0f} mm from the arm itself and its "
         f"pedestal. A command that would breach it is REFUSED and the arm holds its last good pose; "
-        f"moves that increase clearance are always allowed.")
+        f"moves that increase clearance are always allowed. Refused for "
+        f"{args.collision_gate_latch_s:.1f} s without a break: motion frozen until Reset.")
     return gate.as_joint_gate(current_joints=arm_iface.get_positions)
 
 
@@ -482,6 +495,7 @@ def main():
         max_ik_jump_violations=args.max_ik_jump_violations,
         max_target_lead_mm=args.max_target_lead_mm,
         joint_gate=joint_gate,
+        gate_latch_s=args.collision_gate_latch_s,
         interp_mode=args.interp_mode,
         motor_vel_ff=args.motor_vel_ff,
     )

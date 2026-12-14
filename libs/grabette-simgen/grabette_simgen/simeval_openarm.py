@@ -25,7 +25,8 @@ through the REAL ROBOT's control path:
   orientation weights 100 / 10, 500 iterations seeded from the last commanded joints; the
   target-lead guard at 80 mm, the IK-jump watchdog (15 deg, latch after 2), the collision gate
   (ArmCollisionGate.as_joint_gate, 10 mm, self + base + the episode's table: a refused command is
-  rolled back and the arm holds, counted as rejects["gate"]), re-sync of the integrator to
+  rolled back and the arm holds, counted as rejects["gate"]; refused without a break for
+  GATE_LATCH_S the server latches and the episode ends: reason `arm_blocked`), re-sync of the integrator to
   FK(IK). Its interpolation thread is stopped and its body (interp_mode: exp, alpha 0.3, by
   default; the real server's default is ff2) run here at 50 Hz of SIM time.
 * driver (openarm_gripette.OpenArm7Follower.send_action): every interpolator command is
@@ -76,6 +77,7 @@ IK_POSITION_WEIGHT, IK_ORIENTATION_WEIGHT = 100.0, 10.0
 INTERP_HZ, INTERP_ALPHA = 50.0, 0.3
 MAX_IK_JUMP_DEG, MAX_IK_JUMP_VIOLATIONS, MAX_TARGET_LEAD_MM = 15.0, 2, 80.0
 MAX_RELATIVE_TARGET_DEG = 8.0
+GATE_LATCH_S = 1.0           # --collision_gate_latch_s: gate refusals for 1 s -> latch ("arm_blocked")
 # grpc_server_real's default --arm_joint_map: ArmSpec order -> driver motor names
 DRIVER_JOINTS = ("joint_1", "joint_2", "joint_3", "joint_4", "joint_5", "joint_6", "joint_7")
 # "unreachable": the integrator left the ideal command by more than the retargeting's pose
@@ -106,7 +108,7 @@ def resolve_control_frame(value: str, warn: bool = True) -> str:
                          f"got {value!r}")
     return value
 # arm flags that make a failed episode "kinematic" (OpenArmEvalEnv.arm_flags)
-KINEMATIC_FLAGS = {"frozen", "rejected", "unreachable", "driver_clip", "arm_contact", "pedestal", "arm_collision"}
+KINEMATIC_FLAGS = {"frozen", "blocked", "rejected", "unreachable", "driver_clip", "arm_contact", "pedestal", "arm_collision"}
 
 class SimArm:
     """gripette_core ArmInterface over the MuJoCo arm, with the real driver's command clips
@@ -264,6 +266,7 @@ class OpenArmEvalEnv(SimEvalEnv):
                                max_ik_jump_violations=MAX_IK_JUMP_VIOLATIONS,
                                max_target_lead_mm=MAX_TARGET_LEAD_MM, interp_mode=self.interp_mode,
                                joint_gate=self._srv_gate.as_joint_gate(current_joints=self._arm.get_positions),
+                               gate_latch_s=GATE_LATCH_S,
                                clock=lambda: self.t_sim)    # targets stamped in sim time
         self.srv.stop()                                     # its thread: run on sim time instead
         self.srv._current_cmd_joints = pl.q0.copy()
@@ -291,6 +294,7 @@ class OpenArmEvalEnv(SimEvalEnv):
         self.start_penetration = False
         self.rejects = {"ik_jump": 0, "target_lead": 0, "contact_relax": 0, "ik_error": 0, "gate": 0, "other": 0}
         self.frozen = False
+        self.blocked = False                                # the server's collision gate latch
         self.div_mm = self.div_deg = 0.0
         self.unreachable_frames = 0
         self.ik_limit_frames = np.zeros(7, int)
@@ -330,7 +334,10 @@ class OpenArmEvalEnv(SimEvalEnv):
         if not resp.success:
             e = resp.error
             if "frozen" in e:
-                self.frozen = True
+                if "collision gate" in e:       # the gate latch, not the IK-jump one
+                    self.blocked = True
+                else:
+                    self.frozen = True
             kind = ("ik_jump" if e.startswith("IK jump") else "target_lead" if e.startswith("target lead")
                     else "contact_relax" if e.startswith("contact") else "ik_error" if e.startswith("IK failed")
                     else "gate" if e.startswith("blocked") else None if "frozen" in e else "other")
@@ -386,7 +393,8 @@ class OpenArmEvalEnv(SimEvalEnv):
         # gripper_blocked: the gripper > 30 deg off what the arm is commanded to (its joints'
         # FK = the integrator target), i.e. pinned or twisted by a collision; arm_frozen: the
         # server's IK-jump latch (the real eval aborts the episode)
-        reason = ("arm_frozen" if self.frozen else "arm_collision" if self.collision is not None else
+        reason = ("arm_frozen" if self.frozen else "arm_blocked" if self.blocked else
+                  "arm_collision" if self.collision is not None else
                   "gripper_blocked" if self.max_track > MAX_TRACK_ROT_DEG else None)
         success = reason is None and self._ok_run >= round(SUCCESS_HOLD_S * FPS)
         return self._obs(), success or reason is not None, {"success": success, "reason": reason,
@@ -411,7 +419,7 @@ class OpenArmEvalEnv(SimEvalEnv):
                 "corrected": pl.corrected, "reasons": pl.reasons,
                 "start_joint_margin": None if pl.chain is None else float(pl.chain.min_joint_margin),
                 "per_episode": pl.reach, "per_episode_source": self.reach_source},
-            "rejects": dict(self.rejects), "frozen": self.frozen,
+            "rejects": dict(self.rejects), "frozen": self.frozen, "blocked": self.blocked,
             "cmd_divergence": {"max_mm": self.div_mm, "max_deg": self.div_deg,
                                "unreachable_frames": self.unreachable_frames},
             "ik_limit_frames": self.ik_limit_frames.tolist(),
@@ -453,6 +461,8 @@ class OpenArmEvalEnv(SimEvalEnv):
             f.append("gate")
         if self.frozen:
             f.append("frozen")
+        if self.blocked:
+            f.append("blocked")
         if any(v for k, v in self.rejects.items()):
             f.append("rejected")
         if self.unreachable_frames:

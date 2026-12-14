@@ -388,6 +388,17 @@ def test_eval_server_gate_limits_and_interp(monkeypatch):
     assert st["rejects"]["gate"] == 1 and "rejected" in st["flags"]
     assert st["interp_mode"] == "ff2"
     assert summary_extra([{**env.stats(), "seed": 1, "success": False, "reason": "timeout:x"}])["arm"]["interp_mode"] == "ff2"
+    # refused without a break for 1 s of sim time: the server latches, the episode ends "arm_blocked"
+    # (not the IK-jump "arm_frozen")
+    assert env.srv._gate_latch_s == 1.0
+    for k in range(60):
+        _, done, info = env.step(hold)
+        if done:
+            break
+    assert done and info["reason"] == "arm_blocked" and not env.frozen
+    assert 29 <= k + 1 <= 32                                 # ~1 s at 30 fps after the first refusal
+    st = env.stats()["arm"]
+    assert st["blocked"] and "blocked" in st["flags"] and not st["frozen"]
     env.close()
 
 

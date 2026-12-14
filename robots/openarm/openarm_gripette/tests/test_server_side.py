@@ -198,8 +198,10 @@ def test_collision_gate_armed_on_the_right(monkeypatch, caplog):
     assert gate(COLUMN_CLEAR) is None and gate(srv.HOME_JOINTS_RAD) is None
     r = gate(COLUMN_HIT)
     assert r.startswith("body collision") and names.BASE_LINK in r
-    wide = run_main(monkeypatch, "--collision_margin_mm", "20")["servicer_kw"]["joint_gate"]
-    assert wide(COLUMN_CLEAR) is not None                  # ~10 mm clear: inside a 20 mm margin
+    assert got["servicer_kw"]["gate_latch_s"] == 1.0       # latch after 1 s of refusals
+    wide = run_main(monkeypatch, "--collision_margin_mm", "20", "--collision_gate_latch_s", "2.5")["servicer_kw"]
+    assert wide["joint_gate"](COLUMN_CLEAR) is not None    # ~10 mm clear: inside a 20 mm margin
+    assert wide["gate_latch_s"] == 2.5
 
 
 def test_collision_gate_off_or_unavailable(monkeypatch, caplog):

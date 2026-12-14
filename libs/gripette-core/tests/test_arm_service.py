@@ -737,3 +737,87 @@ def test_motor_vel_ff_off_keeps_the_one_argument_call(rig):
     _, _, kin, home = rig
     arm, _ = _ramp_ticks("ff2", kin, home, motor_vel_ff=False, arm_cls=FakeArm)
     assert len(arm.commands) > 10
+
+
+# --------------------------------------------------------------------------- #
+# Joint-gate latch (gate_latch_s)
+# --------------------------------------------------------------------------- #
+
+@pytest.fixture
+def gated(rig):
+    """(servicer, fake clock, gate switch): a joint gate that refuses while `block[0]` is True,
+    the latch at 1 s, time from a settable clock (the arrival stamp of each command)."""
+    rig[0].stop()                                            # one servicer drives the fake arm
+    _, arm, kin, home = rig
+    now, block = [0.0], [False]
+    srv = ArmServicer(arm, kin, home, start_time=0.0, interp_hz=200.0, interp_alpha=1.0,
+                      joint_gate=lambda q: "body collision 3.0 mm < 10 mm: base / gripper" if block[0] else None,
+                      gate_latch_s=1.0, clock=lambda: now[0])
+    yield srv, now, block
+    srv.stop()
+
+
+def _send_at(srv, now, t):
+    now[0] = t
+    return srv.SendCartesianDelta(_Delta(dz=0.0005), _Ctx())
+
+
+def test_gate_rejections_latch_after_one_second(gated):
+    """Refused continuously for >= 1 s: the arm latches as the IK-jump freeze does (interpolator off,
+    every later command refused until Reset), with a 'frozen' error naming the gate and the pair."""
+    srv, now, block = gated
+    block[0] = True
+    for t in np.arange(0.0, 1.0, 0.1):                       # 0.0 .. 0.9 s: refused, not latched
+        r = _send_at(srv, now, t)
+        assert not r.success and r.error.startswith("blocked:") and srv._interp_enabled
+    r = _send_at(srv, now, 1.0)
+    assert not r.success and "frozen" in r.error and "collision gate" in r.error and "base / gripper" in r.error
+    assert not srv._interp_enabled
+    block[0] = False                                         # even a now-clear command: refused
+    r = _send_at(srv, now, 1.1)
+    assert not r.success and "frozen" in r.error and "collision gate" in r.error and "Reset" in r.error
+
+
+def test_an_accepted_command_resets_the_gate_timer(gated):
+    srv, now, block = gated
+    block[0] = True
+    for t in (0.0, 0.5, 0.9):
+        assert not _send_at(srv, now, t).success
+    block[0] = False
+    assert _send_at(srv, now, 0.95).success                  # accepted: the timer restarts
+    block[0] = True
+    for t in (1.0, 1.5, 1.9):
+        r = _send_at(srv, now, t)
+        assert not r.success and r.error.startswith("blocked:")
+    assert srv._interp_enabled
+    assert "frozen" in _send_at(srv, now, 2.0).error         # 1.0 s after the first refusal
+
+
+def test_reset_clears_the_gate_latch(gated):
+    srv, now, block = gated
+    block[0] = True
+    for t in (0.0, 1.0):
+        _send_at(srv, now, t)
+    assert not srv._interp_enabled
+    block[0] = False
+    assert srv.Reset(_ResetReq(), _Ctx()).success and srv._interp_enabled
+    assert _send_at(srv, now, 5.0).success
+    block[0] = True                                          # a fresh timer: no latch at once
+    r = _send_at(srv, now, 5.1)
+    assert not r.success and r.error.startswith("blocked:")
+
+
+def test_gate_latch_off_by_default(rig):
+    """gate_latch_s <= 0 (the default): refusals never latch (other arms unchanged)."""
+    rig[0].stop()
+    _, arm, kin, home = rig
+    now = [0.0]
+    srv = ArmServicer(arm, kin, home, start_time=0.0, interp_hz=200.0, interp_alpha=1.0,
+                      joint_gate=lambda q: "blocked pose", clock=lambda: now[0])
+    try:
+        for t in range(5):
+            r = _send_at(srv, now, float(t))
+            assert r.error.startswith("blocked:")
+        assert srv._interp_enabled
+    finally:
+        srv.stop()

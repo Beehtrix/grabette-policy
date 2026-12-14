@@ -149,6 +149,7 @@ class ArmServicer(arm_pb2_grpc.ArmServiceServicer):
         interp_mode: str = "exp",
         clock=time.monotonic,
         motor_vel_ff: bool = False,
+        gate_latch_s: float = 0.0,
     ):
         """interp_mode: the joint setpoint interpolator, INTERP_MODES ("exp" = the
         alpha filter, unchanged default; "ff2" = zero-lag 2nd-order with velocity
@@ -157,7 +158,11 @@ class ArmServicer(arm_pb2_grpc.ArmServiceServicer):
         motor_vel_ff: also send the command's joint velocity to the arm
         (send_command_rad(q, vel)): with MIT-style motors the damping term then
         tracks that velocity instead of braking every motion toward zero speed.
-        Off by default; the arm must accept the second argument."""
+        Off by default; the arm must accept the second argument.
+        gate_latch_s: when the joint gate has refused every command for at least this long
+        (seconds of `clock`, from the first refusal; any accepted command restarts it), latch
+        as the IK-jump watchdog does: motion frozen until Reset, the replies say "motion frozen
+        (collision gate ...)". <= 0 (default): refusals never latch."""
         if interp_mode not in INTERP_MODES:
             raise ValueError(f"interp_mode must be one of {INTERP_MODES}, got {interp_mode!r}")
         if interp_mode == "ff2" and interp_hz < FF2_MIN_HZ:
@@ -202,6 +207,13 @@ class ArmServicer(arm_pb2_grpc.ArmServiceServicer):
         # A reason string rejects the command; None accepts it. See the call
         # site in SendCartesianDelta for why it is a callable and not geometry.
         self._joint_gate = joint_gate
+        # Gate latch: clock time of the first refusal of the current unbroken run of gate
+        # refusals (None = the last command was not refused by the gate, or was accepted).
+        self._gate_latch_s = float(gate_latch_s)
+        self._gate_blocked_since = None
+        # Why motion is frozen, when it is not the default (IK-jump latch / torque off): the
+        # frozen reply names it, so a client can tell a gate latch from an IK-jump latch.
+        self._frozen_cause = None
         self._home_joints = np.asarray(home_joints, dtype=np.float64)
         self._start_time = start_time
         if len(self._home_joints) != len(kin.joint_names):
@@ -437,9 +449,10 @@ class ArmServicer(arm_pb2_grpc.ArmServiceServicer):
                 # with confusing repeated "would change by N°" errors while
                 # the arm isn't moving at all.
                 if not self._interp_enabled:
+                    cause = self._frozen_cause or "IK-jump watchdog latch or torque off"
                     return arm_pb2.ArmCommandResponse(
                         success=False,
-                        error="motion frozen (IK-jump watchdog latch or torque off) — call Reset to re-home and re-arm",
+                        error=f"motion frozen ({cause}) — call Reset to re-home and re-arm",
                     )
 
                 # Camera-LOCAL frame deltas (Stage-6 convention) applied to
@@ -616,6 +629,26 @@ class ArmServicer(arm_pb2_grpc.ArmServiceServicer):
                             f"Integrator NOT updated.")
                         self._target_pos -= delta_pos_world
                         self._target_r6d = rotation_matrix_to_6d(R_target).copy()
+                        # Gate latch: refused without a break for gate_latch_s -> the
+                        # policy keeps pushing into the obstacle; latch exactly as the
+                        # IK-jump watchdog does (interpolator off, target re-synced to the
+                        # measured pose, refused until Reset).
+                        now = self._clock()
+                        if self._gate_blocked_since is None:
+                            self._gate_blocked_since = now
+                        blocked_s = now - self._gate_blocked_since
+                        if self._gate_latch_s > 0 and blocked_s >= self._gate_latch_s:
+                            self._frozen_cause = (f"collision gate latch: every command refused for "
+                                                  f"{blocked_s:.1f} s, last: {reason}")
+                            logger.error(
+                                f"COLLISION GATE LATCH: every command refused for {blocked_s:.1f} s "
+                                f"(>= {self._gate_latch_s:.1f} s), last: {reason}. Disabling the "
+                                f"interpolator; the arm holds until Reset.")
+                            self._interp_enabled = False
+                            self._sync_target_from_robot()
+                            return arm_pb2.ArmCommandResponse(
+                                success=False,
+                                error=f"motion frozen ({self._frozen_cause}) — call Reset to re-home and re-arm")
                         return arm_pb2.ArmCommandResponse(
                             success=False, error=f"blocked: {reason}")
 
@@ -639,6 +672,7 @@ class ArmServicer(arm_pb2_grpc.ArmServiceServicer):
                 new_target = target_joints.copy()
                 self._latest_target_stamped = (new_target, self._clock())
                 self._latest_target_joints = new_target
+                self._gate_blocked_since = None         # accepted: the gate latch timer restarts
 
             return arm_pb2.ArmCommandResponse(success=True)
 
@@ -706,6 +740,9 @@ class ArmServicer(arm_pb2_grpc.ArmServiceServicer):
                     self._sync_target_from_joints(target_joints)
                     # Re-homing un-latches the IK-jump watchdog: fresh count.
                     self._ik_jump_violations = 0
+                    # ... and the collision gate latch: fresh timer.
+                    self._gate_blocked_since = None
+                    self._frozen_cause = None
             finally:
                 self._interp_enabled = True
 
@@ -773,6 +810,8 @@ class ArmServicer(arm_pb2_grpc.ArmServiceServicer):
                     self._latest_target_joints = meas.copy()
                     self._sync_target_from_robot()
                     self._ik_jump_violations = 0
+                    self._gate_blocked_since = None
+                    self._frozen_cause = None
                     self._interp_enabled = True
                     logger.info("Torque ENABLED — holding the current pose.")
                 else:
