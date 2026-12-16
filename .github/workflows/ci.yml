@@ -91,8 +91,11 @@ jobs:
             robots/openarm/openarm_gripette/tests \
             robots/openarm/openarm_gripette_model/tests \
             libs/gripette-sim/tests \
-            robots/rebot/rebot_gripette_simu/tests \
-            robots/rebot/rebot_gripette/tests
+            robots/rebot/rebot_gripette_simu/tests
+          # Own process: both arms' examples/ share module names (mirror_arm,
+          # reset_arm, ...), so in one process the reBot tests would import the
+          # OpenArm's scripts.
+          uv run --no-sync --with pytest python -m pytest -q robots/rebot/rebot_gripette/tests
 
   proto-sync:
     # The sim's gripper.proto must stay field-for-field identical to gripette's:
