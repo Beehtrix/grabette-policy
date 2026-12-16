@@ -80,21 +80,23 @@ def test_rig_meta_roundtrip():
 # --- measured rig correction (Task 10a-fix2; replaces 10a-fix's per-device table) -------
 # ChArUco hand-eye on grabette-6867809a (/tmp/claude-1000/handeye/handeye_results.json,
 # "C_joint_True", fit2 convention): dR (rotvec, deg) and t_off (m), dcam_left optical frame.
+# The 2026-11-28 ChArUco hand-eye (the dcam_left correction until 2026-12-11; history).
 HANDEYE_DR_DEG = (1.164263693180452, 0.5930602429227886, 0.8714892536207658)
 HANDEYE_T_M = (0.018362000547227588, -0.0029731692653171478, -0.013497008166842097)
 
 
 def test_rig_correction_asset():
+    """Since 2026-12-12 the dcam_left correction is the arm's default P (zero: P = r_dcam_left,
+    the IR-left centre = t_off (18.000, 0.0257, -4.790) mm in the scene root, no rotation; on
+    2026-12-11 t (0, 0, 4.7) mm, t_off z -0.090 mm); the 2026-11-28 ChArUco hand-eye it
+    replaces (HANDEYE_*) is recorded in its provenance."""
     c = rigmod.rig_correction("dcam_left")
-    np.testing.assert_allclose(c["pose_origin_rotvec_deg"], HANDEYE_DR_DEG, atol=1e-12)
-    np.testing.assert_allclose(c["pose_origin_offset_m"], HANDEYE_T_M, atol=1e-15)
-    # brief values (rounded): dR [1.16, 0.59, 0.87] deg, t [18.4, -3.0, -13.5] mm
-    np.testing.assert_allclose(c["pose_origin_rotvec_deg"], [1.16, 0.59, 0.87], atol=0.005)
-    np.testing.assert_allclose(np.asarray(c["pose_origin_offset_m"]) * 1e3, [18.4, -3.0, -13.5], atol=0.05)
+    assert c["pose_origin_rotvec_deg"] == (0.0, 0.0, 0.0)
+    assert c["pose_origin_offset_m"] == (0.018, 2.57e-05, -0.00479)
     assert -0.12 <= c["cam0_time_offset_s"] <= 0.12
     prov = json.loads(rigmod.RIG_CORRECTIONS.read_text())["dcam_left"]["_provenance_pose"]
-    assert prov.startswith("ChArUco hand-eye, grabette-6867809a, 2026-11-28, s=1 joint; "
-                           "dcam_left/right swap suspected; replace when URDF fixed")
+    assert prov.startswith("2026-12-12: the arm's DEFAULT P")
+    assert f"dR {list(HANDEYE_DR_DEG)} deg" in prov and "t_off [0.018362000547227588, " in prov
     assert rigmod.rig_correction("oak_l") == {"pose_origin_offset_m": (0.0, 0.0, 0.0),
                                              "pose_origin_rotvec_deg": (0.0, 0.0, 0.0),
                                              "cam0_time_offset_s": 0.0}
@@ -140,7 +142,11 @@ def test_rig_red_cube_is_gemini():
         pytest.skip(f"raw hub repo unavailable: {e}")
     assert r.pose_frame == "dcam_left"
     assert r.source.startswith("recording")
-    assert r.intrinsics == default_rig().intrinsics          # devices ship the canonical file
+    # devices ship the canonical file of the time: the generic OpenICC default (sha256 d37815ba...),
+    # not the 2026-12-11 vendored default (mean of the two measured units)
+    assert (r.intrinsics["fx"], r.intrinsics["cx"], r.intrinsics["cy"]) == \
+        (512.336215632677, 639.4547113545062, 495.85762143010663)
+    assert r.intrinsics != default_rig().intrinsics
 
 
 # --- the dcam_left floating scene ---------------------------------------------------
@@ -169,8 +175,8 @@ def test_root_to_camera_matches_urdf():
     from grabette_simgen.localize import wrist_camera_in_root
     T = wrist_camera_in_root(rigmod.SCENES["dcam_left"])
     J = _urdf_joints(URDF)
-    lift = np.eye(4)                      # D1: the URDF eye is 13.240 mm behind the scene root
-    lift[2, 3] = 0.013240
+    lift = np.eye(4)                      # the URDF eye is 4.790 mm behind the scene root (D1: 13.240)
+    lift[2, 3] = 0.004790
     T_urdf = np.linalg.inv(_urdf_link_in_grip(J, names.DCAM_RIGHT) @ lift) @ \
         _urdf_link_in_grip(J, names.CAMERA_SITE)
     np.testing.assert_allclose(T[:3, 3], T_urdf[:3, 3], atol=1e-4)

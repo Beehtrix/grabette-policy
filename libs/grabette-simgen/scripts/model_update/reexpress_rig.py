@@ -9,8 +9,8 @@ root), the same physical P is
     => dR' = dR . R_Delta,  t_off' = t_off - dR . t_Delta.
 
 Prints Delta, (t_off', dR') and P in r_dcam_left (T_r_dcam_left<-P) next to the
-value control_frame.py reads (the default hand-eye calibration file; since D1 in the
-depth-corrected r_dcam_left: t (0.451, -3.579, 0.000) mm, rotvec (-1.164, -0.593, -0.872) deg).
+value control_frame.py gives (its DEFAULT_OFFSET, the default P; in the 2026-12-10
+depth-corrected r_dcam_left: zero, P = r_dcam_left; t (0, 0, 4.7) mm on 2026-12-11).
 
 Usage: python reexpress_rig.py [SCENE_XML [RIG_CORRECTIONS_JSON]]   (default: the package's)
 """
@@ -26,7 +26,7 @@ from grabette_simgen.rig import RIG_CORRECTIONS, SCENES
 
 from openarm_gripette_model.control_frame import offset_mm_deg  # noqa: E402
 
-PLAN_T_MM, PLAN_RV_DEG = (np.array(v) for v in offset_mm_deg("r"))   # the calibration file
+PLAN_T_MM, PLAN_RV_DEG = (np.array(v) for v in offset_mm_deg("r"))   # the default P
 
 
 def T_of(R, p):

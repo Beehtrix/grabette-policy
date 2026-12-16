@@ -5,8 +5,8 @@ Convention: every name that belongs to ONE arm carries the side prefix
 shared. A bimanual model is exactly the union of the two single-arm models. Code never spells an
 OpenArm name literally: it asks this module (a guard test enforces it).
 
-Three models ship (2026-12-03 exports, dcam eyes moved -13.240 mm along their
-optical axis on 2026-12-07 by dcam_depth.py): openarm_right (`r`), openarm_left
+Three models ship (2026-12-03 exports, dcam eyes moved -4.790 mm along their
+optical axis by dcam_depth.py, 2026-12-10): openarm_right (`r`), openarm_left
 (`l`) and openarm_bimanual (`r` and `l` on the shared BASE_LINK).
 
 The real driver's own names (`joint_1`..`joint_7`, motor ids) are NOT here:

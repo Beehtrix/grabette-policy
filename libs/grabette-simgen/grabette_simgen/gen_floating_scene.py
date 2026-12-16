@@ -32,8 +32,8 @@ ruling for openarm_gripette_simu's Grabette scene, the same "sim proximal = -mod
 recorded data is unchanged. One convention for every model is an open user decision.
 
 Input: the r_grabette export (robot.xml + assets/; the frozen copy
-onshape_exports/2026-12-07-dcam-depth/r_grabette/mjcf (the 2026-12-03 export, dcam eyes at the
-measured depth, #42 D1), = the grabette repo's packages/grabette/urdf/
+onshape_exports/2026-12-10-dcam-depth/r_grabette/mjcf (the 2026-12-03 export, dcam eyes at the
+measured depth, #42 D1 corrected 2026-12-10), = the grabette repo's packages/grabette/urdf/
 grabette_right on branch refactor/grabette-side-names).
 Usage:
     python -m grabette_simgen.gen_floating_scene MODEL_DIR [--rig dcam_left] [--urdf URDF] [--decompose]

@@ -4,7 +4,7 @@
   body, mocap drive point and planning pivot) stays the pre-#42 point: the 2026-12-03 r_dcam_right
   eye, a fixed pose in r_grip since D1 (names.SCENE_ROOT_IN_GRIP), so stored task files, the rig correction and every dataset are valid
   as is, and generation / replay are bit-identical (test_action_frame / test_simeval);
-* the rig correction re-expressed in r_dcam_left is the plan's P to 0.03 mm (documented);
+* the rig correction re-expressed in r_dcam_left is the arm's default P (documented);
 * simgen's P is the arm's P; datasets are tagged "P";
 * the oak_l rig's vendored OAK-era scene is the original up to names.
 """
@@ -22,11 +22,8 @@ import grabette_simgen
 from grabette_simgen import names
 from grabette_simgen import rig as rigmod
 from grabette_simgen.frames import _T_pose_root
-from grabette_simgen.grounding import load_grounding
-from grabette_simgen.spec import load_task
 
 PKG = Path(grabette_simgen.__file__).parent
-TASK = PKG / "tasks" / "red_cube_green_tray"
 SCRIPTS = PKG.parent / "scripts" / "model_update"
 # The frozen Onshape exports (local data, not in git): $GRABETTE_ONSHAPE_EXPORTS, else an
 # onshape_exports/ dir next to the repo (in a parent of this file); the tests that need them skip
@@ -34,9 +31,9 @@ SCRIPTS = PKG.parent / "scripts" / "model_update"
 EXPORTS = (Path(os.environ["GRABETTE_ONSHAPE_EXPORTS"]) if os.environ.get("GRABETTE_ONSHAPE_EXPORTS")
            else next((p / "onshape_exports" for p in Path(__file__).resolve().parents
                       if (p / "onshape_exports").is_dir()), Path("onshape_exports_absent")))
-EXPORT = EXPORTS / "2026-12-07-dcam-depth" / "r_grabette"
+EXPORT = EXPORTS / "2026-12-10-dcam-depth" / "r_grabette"
 EXPORT_PRE_D1 = EXPORTS / "2026-12-03" / "r_grabette"
-DEPTH = 0.013240          # D1: the eyes moved this far back along their own z
+DEPTH = 0.004790          # the eyes moved this far back along their own z (D1: 0.013240; 2026-12-10: 0.004790)
 # The pre-#42 scene's root -> grip_r (the r_grip body; ON PURPOSE unchanged): verbatim from the
 # committed scene before S1 (032dd50) and the regenerated one
 GRIP_IN_ROOT_PRE_S1 = ((0.0678486, 0.0322771, 0.0238721), (0.7071068, 0.7071068, 0.0, 0.0))
@@ -62,16 +59,16 @@ def _in_root(m, d, T_w):
 
 def test_scene_root_is_the_pre_s1_point_r_dcam_right():
     """The root is where it was (the grip body's pose in it is the pre-S1 scene's, verbatim) and
-    is the pre-D1 r_dcam_right eye: the scene's (depth-corrected) r_dcam_right site sits 13.240 mm
-    behind it along its z, r_dcam_left 18.000 mm along x and as far back (G1, D1)."""
+    is the pre-D1 r_dcam_right eye: the scene's (depth-corrected) r_dcam_right site sits 4.790 mm
+    behind it along its z (13.240 mm in D1), r_dcam_left 18.000 mm along x and as far back (G1, D1)."""
     m, d = _model()
     g = m.body(names.GRIP).id
     np.testing.assert_allclose(m.body_pos[g], GRIP_IN_ROOT_PRE_S1[0], atol=0)
     np.testing.assert_allclose(m.body_quat[g], GRIP_IN_ROOT_PRE_S1[1], atol=0)
     site = lambda n: _in_root(m, d, _T(d.site_xmat[m.site(n).id], d.site_xpos[m.site(n).id]))  # noqa: E731
-    np.testing.assert_allclose(site(names.DCAM_RIGHT)[:3, 3] * 1e3, [0.0, 0.0, -13.240], atol=1e-6)
+    np.testing.assert_allclose(site(names.DCAM_RIGHT)[:3, 3] * 1e3, [0.0, 0.0, -4.790], atol=1e-6)
     np.testing.assert_allclose(site(names.DCAM_RIGHT)[:3, :3], np.eye(3), atol=1e-6)
-    np.testing.assert_allclose(site(names.DCAM_LEFT)[:3, 3] * 1e3, [18.0, 0.0257, -13.240], atol=1e-3)
+    np.testing.assert_allclose(site(names.DCAM_LEFT)[:3, 3] * 1e3, [18.0, 0.0257, -4.790], atol=1e-3)
     np.testing.assert_allclose(site(names.DCAM_LEFT)[:3, :3], np.eye(3), atol=1e-6)
 
 
@@ -87,7 +84,7 @@ def test_scene_names_are_the_registry():
     assert prov["rig"] == "dcam_left" and prov["root_frame"] == names.SCENE_ROOT_DOC["dcam_left"]
     urdf = rigmod.SCENES["dcam_left"].parent / "grabette_right.urdf"
     assert prov["urdf"]["sha256"] == hashlib.sha256(urdf.read_bytes()).hexdigest() == \
-        "e5d943de9ea53c4a986ab2162c1c98bf00b02819ea7870e3588e064f7c280403"
+        "7c817a9e6e0e73d5f8769eccd959dfc17473308d2f10801890c4856a52859df0"
 
 
 def test_proximal_sign_kept():
@@ -98,25 +95,29 @@ def test_proximal_sign_kept():
 
 
 def test_rig_correction_in_r_dcam_left():
-    """rig_corrections["dcam_left"] is numerically unchanged (relative to the unchanged root);
-    re-expressed in the depth-corrected r_dcam_left (documented in its _provenance_r_dcam_left) it
-    is t_off (0.5045, -3.5425, -0.0775) mm: x 18.362 -> 0.50 mm (the eye baseline was in it), z
-    -13.497 -> -0.078 mm (the 13.240 mm depth is now in the model; before D1: (0.3654, -3.2745,
-    -13.3140) mm), and P in r_dcam_left matches the hand-eye calibration file control_frame.py
-    reads to 0.03 mm (the 0.026 mm CAD eye-height difference) and 0.001 deg."""
+    """rig_corrections["dcam_left"] (relative to the unchanged root) is the arm's default P
+    (control_frame.DEFAULT_OFFSET, zero since 2026-12-12): t_off (18.000, 0.0257, -4.790) mm,
+    dR = 0, i.e. r_dcam_left's position in the root (2026-12-11, default 4.7 mm along z:
+    -0.090 mm). Re-expressed in the depth-corrected r_dcam_left (documented in its
+    _provenance_r_dcam_left) it is t_off 0, and P in r_dcam_left is the default offset to 1e-9
+    mm / deg. History: the 2026-11-28 hand-eye (t_off (18.362, -2.973, -13.497) mm in the root) read
+    (0.4157, -3.3715, -8.5253) mm in the 2026-12-10 r_dcam_left (D1, 13.240 mm: (0.5045, -3.5425,
+    -0.0775) mm; before D1: (0.3654, -3.2745, -13.3140) mm), P 0.03 mm from its arm file."""
     import sys
     sys.path.insert(0, str(SCRIPTS))
     from reexpress_rig import delta, reexpress
     from openarm_gripette_model.control_frame import offset_mm_deg
     raw = json.loads(rigmod.RIG_CORRECTIONS.read_text())["dcam_left"]
-    assert raw["pose_origin_offset_m"] == [0.018362000547227588, -0.0029731692653171478, -0.013497008166842097]
+    assert raw["pose_origin_offset_m"] == [0.018, 2.57e-05, -0.00479]
+    assert raw["pose_origin_rotvec_deg"] == [0.0, 0.0, 0.0]
     t2, rv2, T_P = reexpress(raw, delta(rigmod.SCENES["dcam_left"]))
-    np.testing.assert_allclose(t2 * 1e3, [0.5045, -3.5425, -0.0775], atol=1e-4)
+    np.testing.assert_allclose(t2 * 1e3, [0.0, 0.0, 0.0], atol=1e-9)
     np.testing.assert_allclose(rv2, raw["pose_origin_rotvec_deg"], atol=1e-9)
-    t_mm, rv_deg = offset_mm_deg("r")
-    assert np.linalg.norm(T_P[:3, 3] * 1e3 - t_mm) < 0.03
-    dR = Rotation.from_matrix(T_P[:3, :3]).inv() * Rotation.from_rotvec(np.radians(rv_deg))
-    assert np.degrees(dR.magnitude()) < 0.001
+    for side in ("r", "l"):                       # the default is the same on both sides
+        t_mm, rv_deg = offset_mm_deg(side)
+        assert np.linalg.norm(T_P[:3, 3] * 1e3 - t_mm) < 1e-9
+        dR = Rotation.from_matrix(T_P[:3, :3]).inv() * Rotation.from_rotvec(np.radians(rv_deg))
+        assert np.degrees(dR.magnitude()) < 1e-9
     # and it is the same P as the root-relative correction
     m, d = _model()
     s = m.site(names.DCAM_LEFT).id
@@ -126,15 +127,16 @@ def test_rig_correction_in_r_dcam_left():
 
 @pytest.mark.skipif(not (EXPORT / "mjcf" / "robot.xml").exists(), reason="r_grabette export absent")
 def test_simgen_P_is_the_arm_P():
-    """Requirement 5: simgen's P (scene root . the task rig's correction) is N2's P (r_dcam_left .
-    control_frame.py offset) on the same Grabette, to 0.03 mm / 0.001 deg: simgen datasets were
-    always in P (tag "P"; the 0.028 mm is the CAD eye-height difference)."""
+    """Requirement 5: simgen's P (scene root . today's dcam_left rig correction, what a new
+    grounding records) is N2's P (r_dcam_left . control_frame.py's default offset) on the same
+    Grabette, to 0.03 mm / 0.001 deg (measured ~1e-6 mm). A grounding (and its datasets) written
+    with an earlier correction keeps it in its meta: another frame, not tagged "P" by
+    tag_pose_frame.py."""
     from openarm_gripette_model.control_frame import offset_matrix
-    g = load_grounding(TASK, load_task(TASK), pool=False)
     m, d = _model()
     gb = m.body(names.GRIP).id
     P_sim = np.linalg.inv(_in_root(m, d, _T(d.xmat[gb], d.xpos[gb]))) @ np.linalg.inv(
-        _T_pose_root(*g.rig.pose_correction))
+        _T_pose_root(*rigmod.make_rig("dcam_left", **rigmod.rig_correction("dcam_left")).pose_correction))
     e = mujoco.MjModel.from_xml_path(str(EXPORT / "mjcf" / "robot.xml"))
     ed = mujoco.MjData(e)
     mujoco.mj_kinematics(e, ed)
@@ -241,22 +243,29 @@ def test_placement_anchor_is_the_pre_s1_one():
     """Fix 1 (I2, no behaviour change): placements anchor on the pre-#42 control frame (CAD oak_l):
     openarm_placements.anchor_in_control = the old kinematics' control frame in P from the S1
     before-snapshot (before/geom.npz arm/kin_control_in_P: t (12.0764, 5.9297, 11.4422) mm, rotvec
-    (1.1642, 0.5926, 0.8719) deg) to 0.03 mm (the CAD eye-height difference) / 0.001 deg."""
+    (1.1642, 0.5926, 0.8719) deg; P then = the 2026-11-28 hand-eye, OLD_P below) to 0.03 mm (the
+    CAD eye-height difference) / 0.001 deg, re-expressed in today's P (the default offset): the
+    physical anchor did not move."""
     from grabette_simgen.embodiments.openarm_placements import anchor_in_control
+    from openarm_gripette_model.control_frame import offset_matrix
     before = _T(Rotation.from_rotvec(np.radians([1.1642, 0.5926, 0.8719])).as_matrix(),
                 np.array([12.0764, 5.9297, 11.4422]) * 1e-3)
-    D = np.linalg.inv(before) @ anchor_in_control()
+    # the 2026-11-28 hand-eye P in the 2026-12-10 r_dcam_left (history), and today's P there
+    OLD_P = _T(Rotation.from_rotvec(np.radians([-1.164, -0.593, -0.872])).as_matrix(),
+               np.array([0.451, -3.579, -8.450]) * 1e-3)
+    T_newP_oldP = np.linalg.inv(np.array(offset_matrix("r"))) @ OLD_P
+    D = np.linalg.inv(T_newP_oldP @ before) @ anchor_in_control()
     assert np.linalg.norm(D[:3, 3]) < 3e-5 and np.degrees(Rotation.from_matrix(D[:3, :3]).magnitude()) < 0.001
 
 
 def test_rig_model_frame_is_the_streams_eye():
     """M7: RIG_MODEL_FRAME (rig id -> the model frame of its stream's eye) is r_dcam_left, the eye
-    18.000 mm from the scene root along x (and, since D1, 13.240 mm behind it along z)."""
+    18.000 mm from the scene root along x (and 4.790 mm behind it along z; 13.240 mm in D1)."""
     assert names.RIG_MODEL_FRAME == {"dcam_left": names.DCAM_LEFT}
     m, d = _model()
     s = m.site(names.RIG_MODEL_FRAME["dcam_left"]).id
     np.testing.assert_allclose(_in_root(m, d, _T(d.site_xmat[s], d.site_xpos[s]))[:3, 3] * 1e3,
-                               [18.0, 0.0257, -13.240], atol=1e-3)
+                               [18.0, 0.0257, -4.790], atol=1e-3)
 
 
 def _site_in_grip(xml, site):
@@ -270,7 +279,7 @@ def _site_in_grip(xml, site):
 def test_scene_root_is_a_fixed_pose_not_the_moved_eye():
     """D1 equality test: the scene root (names.SCENE_ROOT_IN_GRIP, a fixed pose in r_grip) is the
     2026-12-03 export's r_dcam_right site exactly, and the depth-corrected r_dcam_right . Trans(0,
-    0, +13.240 mm) (both exports, MuJoCo FK, 1e-12); and the committed scene's root is at it."""
+    0, +4.790 mm) (both exports, MuJoCo FK, 1e-12); and the committed scene's root is at it."""
     pos, quat = names.SCENE_ROOT_IN_GRIP["dcam_left"]
     q = np.array(quat) / np.linalg.norm(quat)
     T_fixed = _T(Rotation.from_quat([*q[1:], q[0]]).as_matrix(), pos)

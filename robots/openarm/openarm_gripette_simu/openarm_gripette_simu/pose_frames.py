@@ -36,10 +36,14 @@ POSE_FRAME_FILE = "meta/pose_frame.json"
 # grip_r (the Grabette body) in each scene root: pos (m), quat (w, x, y, z),
 # verbatim from the generated grabette_grasp.xml.
 #   cad_oak_l: OAK-era scene (65cbbe8), grabette_right model of the grabette repo.
-#   P        : N2 scene (r_grabette export 2026-12-03, root = P).
+#   P        : N2 scene (r_grabette export 2026-12-10-dcam-depth, root = P = the default
+#              control_frame.DEFAULT_OFFSET since 2026-12-11; with the 2026-11-28 hand-eye it
+#              was ((0.04923755, 0.03582481, 0.03732955), (0.6998579, 0.7142228, 0.00903975,
+#              0.001721563)); with the 2026-12-11 default t (0, 0, 4.7) mm, z was 0.0239621;
+#              since 2026-12-12 the default is zero, P = the bare r_dcam_left).
 GRIP_IN_ROOT = {
     "cad_oak_l": ((0.0373486, 0.0298246, 0.025667), (0.7071068, 0.7071068, 0.0, 0.0)),
-    "P": ((0.04923755, 0.03582481, 0.03732955), (0.6998579, 0.7142228, 0.00903975, 0.001721563)),
+    "P": ((0.0498486, 0.0322514, 0.0286621), (0.7071068, 0.7071068, 0.0, 0.0)),
 }
 # The validated grasp point, in the frame it was tuned in.
 _CUBE_IN_CAD_OAK_L = np.array([0.0027, 0.05123, 0.090])

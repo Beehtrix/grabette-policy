@@ -32,7 +32,10 @@ def test_table_penetration_fails_episode(monkeypatch):
     style.grasp_T_obj[2, 3] -= 0.03              # object frame z = L z (yaw-only frame)
     monkeypatch.setattr(skills, "TABLE_CLEARANCE", -1.0)
     monkeypatch.setattr(runner, "_style", lambda g, rng, *a: style)
-    _, ok, info = run_episode(load_task(RED_CUBE), get_embodiment("floating"), 0,
+    # seed 3 (was 0), 2026-12-13: with red_cube re-grounded with P=0 and the new default style
+    # (medoid episode 158), seed 0's forced draw is rejected as unreachable_arm (arm_reachable
+    # stays on) before it runs; seed 3 is reachable and penetrates 1.33 mm.
+    _, ok, info = run_episode(load_task(RED_CUBE), get_embodiment("floating"), 3,
                               grounding=_grounding(), render=False)
     assert info["max_table_penetration"] > 1e-3
     assert not ok and info["reason"] == "table_penetration"
@@ -88,7 +91,9 @@ def test_visual_mesh_penetration_caught(monkeypatch):
         return execute(sim, plan, cb2, render=render)
 
     monkeypatch.setattr(emb, "execute", execute_with_contacts)
-    _, ok, info = run_episode(load_task(RED_CUBE), emb, 0, grounding=_grounding(), render=False)
+    # seed 3 (was 0), 2026-12-13: seed 0's draw is unreachable_arm with the re-grounded (P=0)
+    # default style; seed 3 is reachable: meshes 12.5 mm below the table, contact depth 0.07 mm.
+    _, ok, info = run_episode(load_task(RED_CUBE), emb, 3, grounding=_grounding(), render=False)
     assert contact_pen[0] <= 1e-3, f"contact penetration {contact_pen[0] * 1000:.2f} mm"
     assert info["max_table_penetration"] > 1e-3
     assert not ok and info["reason"] == "table_penetration"

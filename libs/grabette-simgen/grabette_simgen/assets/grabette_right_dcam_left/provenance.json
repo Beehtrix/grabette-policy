@@ -1,8 +1,8 @@
 {
  "generator": "grabette_simgen/gen_floating_scene.py",
  "rig": "dcam_left",
- "root_frame": "fixed pose in r_grip: the 2026-12-03 export's r_dcam_right eye (pre-D1 depth; = r_dcam_right . Trans(0, 0, +13.240 mm))",
- "model_robot_xml_sha256": "da615613d250869921b0183f7e10750caaaa3d9fde843d23ef92998d4a844620",
+ "root_frame": "fixed pose in r_grip: the 2026-12-03 export's r_dcam_right eye (pre-D1 depth; = r_dcam_right . Trans(0, 0, +4.790 mm))",
+ "model_robot_xml_sha256": "d6ff51cc59d1361025e70cecef5c96f48ae04fc0490ec6032eb3fc1c8d6b216f",
  "template": "openarm_gripette_simu/scenes/grabette_grasp.xml",
  "proximal": "hinge flipped: sim proximal = -model proximal (sim closes toward negative)",
  "meshes": [
@@ -67,8 +67,8 @@
  },
  "urdf": {
   "file": "grabette_right.urdf",
-  "source": "/home/steve/Project/Repo/GRABETTE/GRABETTE_RELEASE/onshape_exports/2026-12-07-dcam-depth/r_grabette/urdf/robot.urdf",
-  "sha256": "e5d943de9ea53c4a986ab2162c1c98bf00b02819ea7870e3588e064f7c280403"
+  "source": "/home/steve/Project/Repo/GRABETTE/GRABETTE_RELEASE/onshape_exports/2026-12-10-dcam-depth/r_grabette/urdf/robot.urdf",
+  "sha256": "7c817a9e6e0e73d5f8769eccd959dfc17473308d2f10801890c4856a52859df0"
  },
- "model_source": "onshape_exports/2026-12-07-dcam-depth/r_grabette (the 2026-12-03 export with the dcam eyes moved -13.240 mm along their optical axis by openarm_gripette_model/dcam_depth.py, #42 D1; = grabette repo branch refactor/grabette-side-names 7cd8a8d packages/grabette/urdf/grabette_right: robot.urdf sha256 e5d943de..., robot.xml da615613...). Before D1: 2026-12-03, robot.urdf 7cc08b5e..., robot.xml a374a575...; the regenerated scene differs only in the two group-4 dcam reference sites and the header (the root is a fixed pose, names.SCENE_ROOT_IN_GRIP)"
+ "model_source": "onshape_exports/2026-12-10-dcam-depth/r_grabette (the 2026-12-03 export with the dcam eyes moved -4.790 mm along their optical axis by openarm_gripette_model/dcam_depth.py, #42 D1 corrected 2026-12-10; = grabette repo branch fix/dcam-depth-4p79 7daf28f packages/grabette/urdf/grabette_right: robot.urdf sha256 7c817a9e..., robot.xml d6ff51cc...). D1 (2026-12-07-dcam-depth, -13.240 mm): robot.urdf e5d943de..., robot.xml da615613...; before D1: 2026-12-03, robot.urdf 7cc08b5e..., robot.xml a374a575...; each regeneration changes only the two group-4 dcam reference sites and the header (the root is a fixed pose, names.SCENE_ROOT_IN_GRIP)"
 }

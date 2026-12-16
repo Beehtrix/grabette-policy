@@ -2,8 +2,8 @@
  "file": "rpi_camera_intrinsics.json",
  "what": "RPi wrist camera KannalaBrandt8 calibration (OpenICC format, 1296x972), vendored verbatim; rig.py falls back to it when a dataset's recordings ship no rpi_camera_intrinsics.json",
  "source": "grabette repo, packages/grabette/config/rpi_camera_intrinsics.json",
- "source_commit": "b4467e687c7ea9c8b466b22444b32e0a44495fc7 (last commit touching the file; read from branch casquette_aruco)",
- "sha256": "d37815ba6c80f6be7a22c0694ee791f2b314bda81a7c8bfbf9ff2e0486304c0d",
- "vendored": "2026-11-27 (simgen Task 10a)",
- "note": "identical to the rpi_camera_intrinsics.json shipped by all 180 episodes of glannuzel/put-red-cube-in-green-box-raw (devices grabette-35ed8c08 and grabette-14aafbf5)"
+ "source_commit": "be7bd44 (branch fix/dcam-depth-4p79, not pushed): the default = element-wise mean (fx, fy, cx, cy, k1..k4) of the 2026-12-10 per-device calibrations of rgrabette-v2 and lgrabette-v2; every other field from the previous default",
+ "sha256": "3d966dae507a72fe954e9ac8decb520efc6b3f11cc67bbab2c3e78faa1a74f7d",
+ "vendored": "2026-12-11",
+ "note": "Mean vs each unit, same ray over the image: max 32.2 px (r) / 26.8 px (l), 16.3 px of it the principal-point spread. Replaces the generic OpenICC default (sha256 d37815ba6c80f6be7a22c0694ee791f2b314bda81a7c8bfbf9ff2e0486304c0d, grabette b4467e6, vendored 2026-11-27 simgen Task 10a), identical to the rpi_camera_intrinsics.json shipped by all 180 episodes of glannuzel/put-red-cube-in-green-box-raw (devices grabette-35ed8c08 and grabette-14aafbf5): those recordings keep their own file, and the committed groundings carry their intrinsics in meta."
 }

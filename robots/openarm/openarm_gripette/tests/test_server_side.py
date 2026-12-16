@@ -7,6 +7,7 @@ the mapping mirror_arm.py verified on the real left arm), l_control = the bare
 l_dcam_left (no left calibration file: identity + warning). Right: unchanged,
 the very OPENARM_SPEC object and the historical joint map.
 """
+import json
 import logging
 import math
 import sys
@@ -104,12 +105,13 @@ def test_left_server_runs_l_openarm_and_l_control(monkeypatch, caplog):
     assert kin.joint_names == list(names.arm_joints("l"))
     assert kin.spec.control_frame == names.control_frame("l")
     assert kin.spec.control_base_frame == names.depth_camera_frame("l")
-    # No left calibration file ships: identity, with D1's warning (NOT the right file).
-    assert cf.DEFAULT_FILES["l"] is None
-    assert kin.spec.control_offset == IDENTITY
-    assert "no hand-eye calibration for l: using l_dcam_left" in caplog.text
+    # The default P, the same offset as the right (zero since 2026-12-12: P = the IR-left
+    # centre), in l_dcam_left; calibrated: no warning.
+    assert kin.spec.control_offset == tuple(tuple(r) for r in cf.offset_matrix("r")) == IDENTITY
+    assert "no hand-eye calibration" not in caplog.text
     q = np.array(srv.HOME_JOINTS_RAD)
-    np.testing.assert_array_equal(kin.forward(q), kin.forward(q, names.depth_camera_frame("l")))
+    np.testing.assert_allclose(kin.forward(q), kin.forward(q, names.depth_camera_frame("l"))
+                               @ np.array(cf.offset_matrix("l")), atol=1e-12)
     np.testing.assert_array_equal(got["home"], srv.HOME_JOINTS_RAD)
     # driver joint_i -> l arm joint i-1 (the mirror_arm.py mapping), both ways.
     np.testing.assert_allclose(arm.get_positions(), [math.radians(10.0 * i) for i in range(1, 8)])
@@ -146,9 +148,14 @@ def test_motor_vel_ff_flag_and_velocity_units(monkeypatch):
     assert robot.action_kw["velocity_deg_s"] == pytest.approx({f"joint_{i}": float(i) for i in range(1, 8)})
 
 
-def test_the_right_calibration_file_is_refused_on_the_left(monkeypatch):
+def test_the_right_calibration_file_is_refused_on_the_left(monkeypatch, tmp_path):
+    f = tmp_path / "right.json"
+    f.write_text(json.dumps({"format": 1, "device": "test", "date": "2026-12-11", "method": "test",
+                             "side": "r", "parent_frame": names.depth_camera_frame("r"),
+                             "model": cf.MODEL_FRAMES, "t_mm": [0.0, 0.0, 4.7],
+                             "rotvec_deg": [0.0, 0.0, 0.0]}))
     with pytest.raises(ValueError, match="not 'l'"):
-        run_main(monkeypatch, "--side", "left", "--camera_calib", str(cf.DEFAULT_FILES["r"]))
+        run_main(monkeypatch, "--side", "left", "--camera_calib", str(f))
 
 
 def test_a_right_joint_map_is_refused_on_the_left(monkeypatch):

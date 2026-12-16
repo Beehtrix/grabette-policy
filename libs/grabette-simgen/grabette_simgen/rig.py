@@ -37,7 +37,7 @@ recording's SLAM stream, stored in grounding meta and as the rig_corrections.jso
 model name. names.SCENE_ROOT_IN_GRIP gives the fixed pose its floating scene is rooted at:
 the same physical point as before #42 (so every stored root pose, correction and dataset stays
 valid as is), the 2026-12-03 r_dcam_right eye for "dcam_left" (a fixed pose in r_grip since #42
-D1 moved the model eyes 13.240 mm back along their optical axis).
+D1 moved the model eyes back along their optical axis, 4.790 mm since 2026-12-10).
 """
 import dataclasses
 import json

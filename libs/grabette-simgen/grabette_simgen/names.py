@@ -55,13 +55,14 @@ RIG_MODEL_FRAME = {"dcam_left": DCAM_LEFT}
 # and dataset stays valid as is (generation and replay bit-identical across the model update).
 # Planning / driving about P instead is a separate, deliberate change (not done).
 #
-# Since #42 D1 (2026-12-07) the model's eyes sit at the hand-eye-measured optical depth: both
-# moved 13.240 mm back along their own z (openarm_gripette_model/dcam_depth.py). The root did NOT
+# Since #42 D1 (2026-12-07) the model's eyes sit at a measured optical depth: both moved back
+# along their own z (openarm_gripette_model/dcam_depth.py; 13.240 mm in D1, 4.790 mm since the
+# 2026-12-10 rig calibration). The root did NOT
 # move with them (that would change physics): it is no longer a model frame but this FIXED pose
 # in the root link GRIP, verbatim the 2026-12-03 export's r_dcam_right site (pos, quat w x y z),
-# = the depth-corrected r_dcam_right . Trans(0, 0, +13.240 mm) (tests/test_model_update.py).
+# = the depth-corrected r_dcam_right . Trans(0, 0, +4.790 mm) (tests/test_model_update.py).
 # (Until D1 this was SCENE_ROOT_FRAME = {"dcam_left": r_dcam_right}, resolved in the model: kept
 # the point, dropped the name, so no code can re-derive the root from a moved frame.)
 SCENE_ROOT_IN_GRIP = {"dcam_left": ((-0.0678486, -0.0238721, 0.0322771), (0.707107, -0.707107, -0.0, 0.0))}
 SCENE_ROOT_DOC = {"dcam_left": f"fixed pose in {GRIP}: the 2026-12-03 export's {DCAM_RIGHT} eye "
-                               f"(pre-D1 depth; = {DCAM_RIGHT} . Trans(0, 0, +13.240 mm))"}
+                               f"(pre-D1 depth; = {DCAM_RIGHT} . Trans(0, 0, +4.790 mm))"}

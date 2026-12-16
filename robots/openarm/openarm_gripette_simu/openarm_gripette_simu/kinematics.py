@@ -31,7 +31,7 @@ GRIPPER_FRAME = names.gripper_frame(SIDE)
 DEPTH_CAMERA_FRAME = names.depth_camera_frame(SIDE)
 CONTROL_FRAME = names.control_frame(SIDE)
 OAKL_FRAME = CONTROL_FRAME
-# T_dcamleft_P: the default hand-eye calibration file of the right side
+# T_dcamleft_P: the default control offset (control_frame.DEFAULT_OFFSET, both sides)
 # (openarm_gripette_model.control_frame; Kinematics(camera_calib=...) overrides).
 CONTROL_OFFSET = tuple(tuple(row) for row in control_frame.offset_matrix(SIDE))
 
@@ -56,8 +56,8 @@ MODEL_DIRS = {"r": OPENARM_RIGHT_DIR, "l": OPENARM_LEFT_DIR}
 def arm_spec(side: str, camera_calib=None) -> ArmSpec:
     """The ArmSpec of one OpenArm side: its model, joint names and control frame.
 
-    camera_calib: as Kinematics (None = the side's default hand-eye calibration
-    file; the left has none -> identity, one warning). The wrist roll IK limit is
+    camera_calib: as Kinematics (None = control_frame.DEFAULT_OFFSET, the same on
+    both sides; "none" = identity, one warning). The wrist roll IK limit is
     the same on both sides (the driver clips joint_6 to +/-40 deg on both)."""
     roll = names.wrist_roll(side)
     return ArmSpec(
@@ -117,11 +117,11 @@ class Kinematics(_Kinematics):
     in rad replacing OPENARM_SPEC's (default None = OPENARM_SPEC's: the wrist roll
     at ROLL_IK_LIMIT), e.g. `driver_ik_limits(...)`.
 
-    camera_calib: None = the default hand-eye calibration file (OPENARM_SPEC,
+    camera_calib: None = the default offset (control_frame.DEFAULT_OFFSET; OPENARM_SPEC,
     CONTROL_OFFSET); a path = that per-device file; "none" = identity (the
     control frame is the bare depth-corrected r_dcam_left).
     side: "r" (default, OPENARM_SPEC) or "l" (l_openarm, its l_ names and l_control;
-    no left calibration file ships, so camera_calib None = identity + a warning).
+    camera_calib None = the same DEFAULT_OFFSET in l_dcam_left).
     """
 
     def __init__(self, model_dir=None, position_weight: float = 100.0,

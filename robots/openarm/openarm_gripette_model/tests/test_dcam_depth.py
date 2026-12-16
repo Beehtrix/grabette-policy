@@ -107,7 +107,7 @@ def test_mjcf_eyes_move_along_their_own_z_only():
     for f in (R_LEFT, R_RIGHT):
         np.testing.assert_allclose(b[f], _back(a[f]), atol=1e-12)
     # an axis-aligned eye keeps the untouched components' text
-    assert f'name="{R_LEFT}" pos="0.01 0.00676 0.03"' in new
+    assert f'name="{R_LEFT}" pos="0.01 0.01521 0.03"' in new
 
 
 @pytest.mark.parametrize("fn,text", [(dd.apply_urdf, URDF), (dd.apply_mjcf, MJCF)])
@@ -158,17 +158,17 @@ def _exports():
 EXPORTS = _exports()
 
 
-@pytest.mark.skipif(EXPORTS is None or not (EXPORTS / "2026-12-07-dcam-depth").is_dir(),
+@pytest.mark.skipif(EXPORTS is None or not (EXPORTS / "2026-12-10-dcam-depth").is_dir(),
                     reason="frozen onshape exports not on this machine")
 @pytest.mark.parametrize("model", ["r_openarm", "l_openarm", "bimanual_openarm",
                                    "r_grabette", "l_grabette"])
-def test_2026_12_07_export_is_the_script_on_2026_12_03(model):
+def test_2026_12_10_export_is_the_script_on_2026_12_03(model):
     """The new export folder is exactly the script applied to the frozen
     2026-12-03 one, and in it only the dcam eyes moved, by -depth along their
     own z (all other XML identical, attribute for attribute)."""
     for sub, fn in (("urdf/robot.urdf", dd.apply_urdf), ("mjcf/robot.xml", dd.apply_mjcf)):
         old = (EXPORTS / "2026-12-03" / model / sub).read_text()
-        new = (EXPORTS / "2026-12-07-dcam-depth" / model / sub).read_text()
+        new = (EXPORTS / "2026-12-10-dcam-depth" / model / sub).read_text()
         assert fn(old) == new
         eyes = {f for s in names.SIDES for f in dd.eye_frames(s)}
         ea, eb = list(ET.fromstring(old).iter()), list(ET.fromstring(new).iter())

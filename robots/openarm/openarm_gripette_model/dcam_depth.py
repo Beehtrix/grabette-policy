@@ -2,19 +2,28 @@
 """Move the Orbbec eye frames (`<side>_dcam_left`, `<side>_dcam_right`) back
 along their own optical axis by a measured depth, in a URDF and an MJCF.
 
-Why (user decision 2026-12-07, issue #42 D1): in the Onshape exports the
-position of the dcam frames ALONG the optical axis is a CAD guess. The ChArUco
-hand-eye of a right Grabette measured the camera's real origin (the data pose
-frame P) at z = -13.240 mm in r_dcam_left. That axial part is moved into the
+Why (issue #42 D1, corrected 2026-12-10): in the Onshape exports the position
+of the dcam frames ALONG the optical axis is a CAD guess. It is moved into the
 models here, by hand, until it is moved into Onshape:
 
     new_frame = old_frame . Trans(0, 0, -depth)     (orientation unchanged)
 
 for BOTH eyes of EVERY side the model has (a side is present when its
-`<side>_camera` frame is). The left side gets the same depth: same camera
-model, but no left rig has been calibrated (uncalibrated otherwise). The
-lateral part and the rotation of P stay a calibration offset in code
+`<side>_camera` frame is). Same depth for both sides (same camera model).
+The lateral part and the rotation of P stay a per-device calibration file
 (openarm_gripette_model/control_frame.py).
+
+The depth, 4.790 mm from the 2026-12-03 export:
+  * D1 (2026-12-07) used 13.240 mm, from a ChArUco hand-eye with the GENERIC
+    fisheye intrinsics, now known to be 2.3 % short in focal on both units
+    (~10 mm of distance error at the board);
+  * 2026-12-10, two Grabettes (6867809a right, 95f652dc left), per-device
+    intrinsics: rig calibration gives dcam_left <- camera z = 3.13 / 3.04 mm
+    (11.57 mm in the D1 models); Orbbec IR + casquette only (no fisheye) gives
+    dcam_left <- aruco z = -71.8 / -73.1 mm (-63.9 in D1, -77.1 in 2026-12-03);
+    SLAM vs the Orbbec's own board poses puts P 0..+8 mm in front of the IR
+    optical centre (D1 implied -8.5 mm);
+  => D1 was 8.45 mm too deep: 13.240 - 8.450 = 4.790 mm.
 
 Each file is moved in its OWN rotation representation (URDF rpy, MJCF quat
 normalised as MuJoCo does), so old_frame . T_old == new_frame . T_new holds to
@@ -30,9 +39,9 @@ Guards:
   * an export folder is checked completely before anything is written.
 
 Usage (re-apply after every Onshape re-export, on a COPY of the export):
-    python dcam_depth.py EXPORT_DIR [--depth 0.013240]
+    python dcam_depth.py EXPORT_DIR [--depth 0.004790]
 EXPORT_DIR holds `<model>/urdf/robot.urdf` and/or `<model>/mjcf/robot.xml`
-(e.g. onshape_exports/2026-12-07-dcam-depth, copied from 2026-12-03), or is a
+(e.g. onshape_exports/2026-12-10-dcam-depth, copied from 2026-12-03), or is a
 single model folder, or a single robot.urdf / robot.xml. Edits in place.
 """
 
@@ -45,7 +54,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from openarm_gripette_model import names  # noqa: E402
 
-DEPTH_M = 0.013240          # hand-eye 2026-12-07: P at z = -13.240 mm in r_dcam_left
+DEPTH_M = 0.004790          # 2026-12-10 rig calibration (D1's 13.240 mm was 8.45 mm too deep)
 MARKER = "dcam_depth.py:"
 
 
@@ -73,7 +82,7 @@ def _new_origin(old_tokens, z_axis, depth):
 
 def _comment(depth, old):
     return (f"<!-- {MARKER} origin moved {-depth * 1e3:.3f} mm along this frame's own z "
-            f"(optical axis; measured depth, hand-eye 2026-12-07); was \"{old}\" -->")
+            f"(optical axis; measured depth, rig calibration 2026-12-10); was \"{old}\" -->")
 
 
 def _sides_present(text: str, attr_re: str):

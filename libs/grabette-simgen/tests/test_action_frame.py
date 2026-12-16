@@ -23,6 +23,9 @@ from grabette_simgen.writer import dataset_poses, sim_grip_to_real
 RED_CUBE = Path(grabette_simgen.__file__).parent / "tasks" / "red_cube_green_tray"
 SIM_DATA = Path("/home/steve/Project/Repo/GRABETTE/GRABETTE_RELEASE/sim_data")
 V16_RAW = SIM_DATA / "pilot_v16_500_raw"                    # Task 26: the v16 ACT dataset's source
+# Re-pointed 2026-12-13: the bit-identity reference is P0_REF (simgen generate -n 11 --seed0 0,
+# floating, current code); the old pilot (v16) was generated with the 2026-11-28 P / old grounding.
+P0_REF = SIM_DATA / "pilot_p0_ref_11_raw"
 PILOT_GP = SIM_DATA / "pilot_v12_500_graspproj_chunkrel"
 OFF, RV = (0.0184, -0.0030, -0.0135), (1.16, 0.59, 0.87)
 
@@ -56,9 +59,11 @@ def _same_poses(a, b, atol):
 def test_camera_in_pose_frame_is_the_arm_camera():
     """Y = T_P_cam of the sim: the floating scene's camera in P = the arm's camera site in the
     arm's control frame (P since #42: the kinematics' offset on r_dcam_left) to 0.05 mm /
-    0.01 deg (Grabette vs Gripette CAD: the two Orbbec eye heights differ by 0.026 mm), and = the
-    ChArUco hand-eye value the rig correction was fitted from (rotvec [-18.83, 0.43, 0.97] deg,
-    t [9.2, -34.5, 10.8] mm): the model update moved neither."""
+    0.01 deg (Grabette vs Gripette CAD: the two Orbbec eye heights differ by 0.026 mm). With the
+    2026-11-28 rig correction (test_rig.HANDEYE_*, the grounding's until the default P) the
+    floating camera is still the ChArUco hand-eye value it was fitted from (rotvec [-18.83, 0.43,
+    0.97] deg, t [9.2, -34.5, 10.8] mm): the model update moved neither. Today's Y is in the
+    default P (zero offset, the IR-left centre, since 2026-12-12), another frame."""
     import mujoco
     from grabette_simgen import names
     from grabette_simgen.embodiments.openarm import _arm_tools, control_in_world
@@ -72,9 +77,11 @@ def test_camera_in_pose_frame_is_the_arm_camera():
     arm = np.linalg.inv(control_in_world(m, d)) @ T_wcam
     np.testing.assert_allclose(arm[:3, 3], Y[:3, 3], atol=5e-5)
     assert np.degrees(Rotation.from_matrix(arm[:3, :3].T @ Y[:3, :3]).magnitude()) < 0.01
-    np.testing.assert_allclose(np.degrees(Rotation.from_matrix(Y[:3, :3]).as_rotvec()), [-18.83, 0.43, 0.97],
+    from test_rig import HANDEYE_DR_DEG, HANDEYE_T_M
+    Y_old = camera_in_pose_frame(_ctx()[1].rig.scene_xml, HANDEYE_T_M, HANDEYE_DR_DEG)
+    np.testing.assert_allclose(np.degrees(Rotation.from_matrix(Y_old[:3, :3]).as_rotvec()), [-18.83, 0.43, 0.97],
                                atol=0.01)
-    np.testing.assert_allclose(Y[:3, 3] * 1e3, [9.2, -34.5, 10.8], atol=0.05)
+    np.testing.assert_allclose(Y_old[:3, 3] * 1e3, [9.2, -34.5, 10.8], atol=0.05)
 
 
 def test_round_trip_and_definition():
@@ -127,12 +134,13 @@ def test_default_is_unchanged():
     assert env.pose_action(a) is a
 
 
-@pytest.mark.skipif(not V16_RAW.is_dir(), reason="pilot_v16_500_raw absent")
+@pytest.mark.skipif(not P0_REF.is_dir(), reason="pilot_p0_ref_11_raw absent")
 def test_default_bit_identical_to_v16():
-    """Default generation code path: seed -> exactly the stored rows of the v16 dataset the
-    Task 26 ACT dataset was converted from (float32)."""
+    """Default generation code path: seed -> exactly the stored rows of a generated dataset
+    (float32). Was the v16 dataset the Task 26 ACT dataset was converted from; re-pointed
+    2026-12-13 to P0_REF (the old pilot was generated with the 2026-11-28 P / old grounding)."""
     spec, g, emb = _ctx()
-    seeds, acts = simeval.dataset_episodes(V16_RAW)
+    seeds, acts = simeval.dataset_episodes(P0_REF)
     rec, ok, _ = run_episode(spec, emb, seeds[0], grounding=g, render=False)
     rows = np.concatenate([dataset_poses(rec.T_world_root, *emb.rig.pose_correction),
                            sim_grip_to_real(rec.grip_q)], axis=1).astype(np.float32)
