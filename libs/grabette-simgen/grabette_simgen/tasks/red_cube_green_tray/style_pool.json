@@ -5,7 +5,7 @@
   "criterion": "the episode's style (no jitter) succeeds on >= 5 of the grounded scenes of seeds 0-4 (floating); with the arm_reachable filter, a draw no OpenArm placement reaches (or, with the arm_collision_gate, whose reaching placements all collide) is redrawn with the next seeds after 4 (at most 10 redraws per style), so the scenes are the first 5 reachable ones; per_style_ok = successes / 5 requested runs (user decision 2026-12-02: a style left with fewer reachable runs is dropped, pool accepted at its kept count)",
   "date": "2026-12-13",
   "grounding_sha256": "77ff49eb005f61132075401ff1ce32341d1768d144b8be937ab513c034d16e24",
-  "spec_hash": "fd997b76691f",
+  "spec_hash": "a934ea216f68",
   "kept": 150,
   "total": 163,
   "kept_low_distal": 30,

@@ -36,6 +36,11 @@ def test_spec_switch():
     pool's hash at 7fd9bca)."""
     spec, _ = _ctx()
     assert spec.arm_reachable and spec.arm_collision_gate
+    # the pins predate the 2026-12-13 camera variability: its randomization is taken back
+    # (rotation 1.0 deg, no intrinsics jitter: unset fields leave the hash as before)
+    r = spec.environment.randomize.model_copy(update={
+        "camera_rot_jitter_deg": 1.0, "camera_pp_jitter_px": 0.0, "camera_focal_jitter_frac": 0.0})
+    spec = spec.model_copy(update={"environment": spec.environment.model_copy(update={"randomize": r})})
     assert spec.model_copy(update={"arm_reachable": False, "arm_collision_gate": False}).spec_hash() == "2255dea76e6f"
     # Task 25: without the collision gate, the hash of Task 24 (b3c4503 / 7da05c6)
     assert spec.model_copy(update={"arm_collision_gate": False}).spec_hash() == "45adeac27670"

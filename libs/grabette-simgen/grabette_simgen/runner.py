@@ -12,7 +12,7 @@ import numpy as np
 
 from .episode import EpisodeRecord
 from .predicates import evaluate_success
-from .randomize import sample_randomization
+from .randomize import jitter_intrinsics, sample_randomization
 from .registry import SKILLS
 from .sampling import SceneSample, sample_scene, sample_style
 from .scene import build_scene
@@ -112,12 +112,6 @@ def add_grip_noise(rec: EpisodeRecord, seed: int) -> EpisodeRecord:
     return dataclasses.replace(rec, grip_q=q + rng.normal(0.0, GRIP_NOISE_RAD, q.shape))
 
 
-def rig_mounts(rig) -> list:
-    """The measured cam0 unit mounts of an embodiment's rig (generation draws from them);
-    none without a rig."""
-    return [] if rig is None else list(rig.cam0_mount_rotvec_deg.values())
-
-
 def _style(grounding, rng: np.random.Generator, scene: SceneSample | None = None,
            spec: TaskSpec | None = None) -> SkillStyle:
     """The episode's skill style: drawn from the grounding, paired with the scene (Task
@@ -128,11 +122,12 @@ def _style(grounding, rng: np.random.Generator, scene: SceneSample | None = None
 def sample_episode(spec: TaskSpec, grounding, seed: int, rig=None):
     """(scene, randomization, sampled style) of `seed`: drawn in this order from ONE parent
     rng seeded by the seed (DECISIONS 8). `generate` (run_episode) and `eval` (simeval) both
-    call it, so a seed is the same scene, look, light rig, distractors and camera mount in
-    both. The style is drawn even when unused (eval, a style override): same rng stream."""
+    call it, so a seed is the same scene, look, light rig, distractors and camera jitter in
+    both. The style is drawn even when unused (eval, a style override): same rng stream.
+    `rig` is unused since the unit mounts are no longer drawn (kept for the callers)."""
     rng = np.random.default_rng(seed)
     scene = sample_scene(spec, grounding, rng)
-    rand = sample_randomization(spec.environment.randomize, scene, spec, rng, rig_mounts(rig),
+    rand = sample_randomization(spec.environment.randomize, scene, spec, rng,
                                 None if grounding is None else grounding.realism)
     return scene, rand, _style(grounding, rng, scene, spec)
 
@@ -284,7 +279,8 @@ def run_episode(spec: TaskSpec, emb, seed: int, grounding=None, render: bool = T
                                  "style": _jsonable(style), "arm_reach": reach.to_json()}
 
     model, idx = build_scene(spec, emb, scene, rand)
-    sim = emb.make_sim(model, look=rand.look)
+    # the episode renders through its jittered fisheye intrinsics (randomize.jitter_intrinsics)
+    sim = emb.make_sim(model, look=rand.look, intrinsics=jitter_intrinsics(emb.rig.intrinsics, rand))
     emb.reset(sim, scene)
 
     picked = [p["object"] for call in spec.solver for n, p in call.items() if n == "pick"]

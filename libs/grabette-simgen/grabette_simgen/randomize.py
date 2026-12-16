@@ -81,9 +81,13 @@ class RandomizationSample:
     dropped: list[dict] = field(default_factory=list)       # distractors that found no spot
     n_requested: int = 0
     camera_jitter: np.ndarray = field(default_factory=lambda: np.zeros(3))
-    # applied wrist-camera mount rotvec (deg, nominal optical frame; frames.apply_cam0_mount):
-    # a measured unit mount + the rotation jitter
+    # applied wrist-camera rotation rotvec (deg, nominal optical frame; frames.apply_cam0_mount):
+    # the rotation jitter around the CAD camera
     camera_rot_deg: np.ndarray = field(default_factory=lambda: np.zeros(3))
+    # render-only fisheye intrinsics jitter (jitter_intrinsics): principal point shift (dcx, dcy)
+    # in calibration pixels (1296x972) and one focal scale for fx and fy
+    camera_pp_shift_px: np.ndarray = field(default_factory=lambda: np.zeros(2))
+    camera_focal_scale: float = 1.0
     # textures.table: from_demos - the episode's look (realism.sample_look), else None
     look: dict | None = None
     # lighting.rig - the episode's light rig (sample_light_rig), else None
@@ -158,14 +162,16 @@ def _sample_distractor_shape(shapes, size_range, rng, muted: bool = False) -> di
 
 
 def sample_randomization(cfg: RandomizeSpec, scene, spec: TaskSpec,
-                         rng: np.random.Generator, mounts=(), looks: dict | None = None) -> RandomizationSample:
+                         rng: np.random.Generator, looks: dict | None = None) -> RandomizationSample:
     """Draw every random quantity for one episode. Deterministic in `rng`.
 
-    mounts: the measured cam0 mount rotvecs (deg) of the rig's units
-    (`Rig.cam0_mount_rotvec_deg.values()`). The episode's wrist-camera mount is one
-    of them drawn uniformly (nominal if none), plus a uniform per-axis jitter of
-    +-cfg.camera_rot_jitter_deg, drawn from a spawned child stream: the parent
-    `rng` is left exactly as without camera noise.
+    The wrist camera's rotation is a uniform per-axis jitter of +-cfg.camera_rot_jitter_deg
+    around the CAD camera, and its render intrinsics a principal point shift of
+    +-cfg.camera_pp_jitter_px per axis and a focal scale in 1 +- cfg.camera_focal_jitter_frac
+    (in that order), all drawn from a spawned child stream: the parent `rng` is left exactly
+    as without camera noise. (The silhouette-fitted unit mounts, assets/cam0_mounts.json, are
+    no longer drawn: they absorb finger / gripper CAD deviations, not camera tilt; the board
+    calibration puts both units' cameras within 0.75 deg of the CAD.)
     looks: the task's realism catalog (`realism.load_catalog`, Grounding.realism), needed
     by textures.table: from_demos. The look is drawn from a second child stream (the
     camera's stays the first child); its table extent bounds the distractors, drawn from a
@@ -239,18 +245,19 @@ def sample_randomization(cfg: RandomizeSpec, scene, spec: TaskSpec,
             dropped.append(d)
             log.debug("distractor dropped after %d tries: %s", MAX_TRIES, d)
 
-    # --- wrist-camera mount: a measured unit + rotation jitter ---------------
+    # --- wrist camera: rotation jitter, then render intrinsics jitter ---------
     # Drawn from a child stream (Generator.spawn: derived from the parent's seed sequence,
     # deterministic, and it does NOT advance the parent), so every later draw of the
     # episode rng (e.g. the runner's style) is the same as without camera noise.
-    mounts = [np.asarray(m, dtype=float) for m in mounts]
-    rot = np.zeros(3)
-    if mounts or cfg.camera_rot_jitter_deg > 0:
+    rot, pp, focal = np.zeros(3), np.zeros(2), 1.0
+    if cfg.camera_rot_jitter_deg > 0 or cfg.camera_pp_jitter_px > 0 or cfg.camera_focal_jitter_frac > 0:
         crng = rng.spawn(1)[0] if crng is None else crng
-        if mounts:
-            rot = mounts[int(crng.integers(len(mounts)))].copy()
         if cfg.camera_rot_jitter_deg > 0:
-            rot += crng.uniform(-cfg.camera_rot_jitter_deg, cfg.camera_rot_jitter_deg, 3)
+            rot = crng.uniform(-cfg.camera_rot_jitter_deg, cfg.camera_rot_jitter_deg, 3)
+        if cfg.camera_pp_jitter_px > 0:
+            pp = crng.uniform(-cfg.camera_pp_jitter_px, cfg.camera_pp_jitter_px, 2)
+        if cfg.camera_focal_jitter_frac > 0:
+            focal = 1.0 + float(crng.uniform(-cfg.camera_focal_jitter_frac, cfg.camera_focal_jitter_frac))
 
     # --- light rig: its own child stream, spawned after every other one (Task 11e) ----------
     # Spawning does not advance the parent and the earlier children keep their index, so the
@@ -267,7 +274,21 @@ def sample_randomization(cfg: RandomizeSpec, scene, spec: TaskSpec,
     return RandomizationSample(
         light_intensity=intensity, light_dir=light_dir, table_texture=table_tex,
         floor_texture=floor_tex, distractors=placed, dropped=dropped, n_requested=n,
-        camera_jitter=cam, camera_rot_deg=rot, look=look, lights=lights)
+        camera_jitter=cam, camera_rot_deg=rot, camera_pp_shift_px=pp, camera_focal_scale=focal,
+        look=look, lights=lights)
+
+
+def jitter_intrinsics(intrinsics: dict, rand: RandomizationSample | None) -> dict:
+    """The KB8 intrinsics ({width, height, fx, fy, cx, cy, k1..k4}, calibration size) an
+    episode RENDERS with: cx, cy shifted by rand.camera_pp_shift_px, fx and fy scaled by
+    rand.camera_focal_scale (aspect ratio kept), distortion unchanged. Without jitter (or
+    rand None) `intrinsics` itself is returned, untouched. Rendering only: localization,
+    grounding and realism keep the rig's intrinsics."""
+    if rand is None or (not np.any(rand.camera_pp_shift_px) and rand.camera_focal_scale == 1.0):
+        return intrinsics
+    s, (dx, dy) = float(rand.camera_focal_scale), (float(v) for v in rand.camera_pp_shift_px)
+    return dict(intrinsics, fx=intrinsics["fx"] * s, fy=intrinsics["fy"] * s,
+                cx=intrinsics["cx"] + dx, cy=intrinsics["cy"] + dy)
 
 
 def _kelvin_rgb(k: float) -> np.ndarray:

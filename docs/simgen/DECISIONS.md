@@ -126,9 +126,13 @@ and the call is made explicitly (e.g. accepting the solve rate under the stricte
 ## 6. Camera
 
 - **Only the wrist RPi fisheye (cam0) is simulated.** The depth camera is used for SLAM and grounding only.
-- **Camera jitter per episode: position uniform ±2 mm per axis; rotation = a measured unit mount + uniform ±1° per axis.**
-  *Why:* 2 mm is a plausible build tolerance. The former ±1 cm put the camera behind or inside the housing. ±4 mm already fails the
-  wrist-view test in 48/131 cases.
+- **Camera jitter per episode: position uniform ±2 mm per axis; rotation uniform ±1.5° per axis around the CAD camera; render
+  intrinsics: principal point ±20 px per axis, one focal scale 1 ± 1.5 % (distortion unchanged).** (2026-12-13, was: a measured unit
+  mount + ±1°.) *Why:* 2 mm is a plausible build tolerance. The former ±1 cm put the camera behind or inside the housing. ±4 mm already
+  fails the wrist-view test in 48/131 cases. The board calibration puts both units' cameras within 0.25-0.75° / 0.5 mm of the CAD;
+  the silhouette-fitted unit mounts absorb gripper CAD deviations, not camera tilt, so they are no longer drawn (still used for
+  grounding / vision). The two calibrated lenses differ by 11 / 31 px in principal point and 0.1 % in focal; the intrinsics jitter is
+  for rendering only (localization, grounding, realism keep the rig's).
 - **The camera's own module mesh is hidden in the render (geom group 5), and the near plane is 5 mm.** *Why:* the optical centre lies inside the module
   mesh. The old 20.7 mm near plane cut the housing open and showed the Orbbec behind it (the "navy patch").
 - **The model's mechanical parts match the real gripper outline** (IoU ~0.91 per unit). The bottom-right "real-only" patch was a measurement

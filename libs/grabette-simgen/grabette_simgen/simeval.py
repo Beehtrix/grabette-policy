@@ -1,7 +1,7 @@
 """Closed-loop evaluation in the simgen environment (Task 16, `simgen eval`).
 
 The environment of an eval seed is exactly the one `simgen generate` builds for that seed
-(runner.sample_episode: scene, look, light rig, distractors, camera mount), with the floating
+(runner.sample_episode: scene, look, light rig, distractors, camera pose and intrinsics jitter), with the floating
 Grabette driven by the agent's actions instead of a scripted plan, the wrist fisheye rendered
 as in generation, the task's success predicates and the generation's failure checks.
 
@@ -47,6 +47,7 @@ from .embodiments.floating import FPS, IMG_SIZE, _pos_quat
 from .frames import (ACTION_FRAMES, R_ANCHOR, T_to_pose, camera_in_pose_frame, pose_from_root,
                      pose_rows_from_camera_rows, pose_to_T, root_from_pose)
 from .predicates import evaluate_success
+from .randomize import jitter_intrinsics
 from .runner import (GRIP_NOISE_RAD, LEAD_TRIM_S, LIFT_CHECK_H, MAX_TABLE_PENETRATION, MAX_TRACK_ROT_DEG,
                      REST_V, plan_episode,
                      SETTLE_S, TABLETOP_GEOM, _gripper_mesh_verts, _lowest_z, sample_episode)
@@ -205,7 +206,7 @@ class SimEvalEnv:
         self.close()
         scene, rand, style = sample_episode(self.spec, self.g, seed, self.rig)
         model, idx = build_scene(self.spec, self.emb, scene, rand)
-        sim = self.emb.make_sim(model, look=rand.look)
+        sim = self.emb.make_sim(model, look=rand.look, intrinsics=jitter_intrinsics(self.rig.intrinsics, rand))
         self.emb.reset(sim, scene)
         self.sim, self.idx, self.seed = sim, idx, seed
         m, d = sim.model, sim.data

@@ -116,31 +116,32 @@ def test_sample_look_deterministic_and_bounds_distractors(catalog):
     cfg = spec.environment.randomize.model_copy(update={"look_mix": None, "textures": spec.environment.randomize.textures.model_copy(
         update={"table": "from_demos", "floor": "from_demos"})})
     scene = SceneSample(poses={"cube": (0.2, 0.0, 0.0), "tray": (0.2, 0.3, 0.4)}, start_T_L=np.eye(4))
-    a = sample_randomization(cfg, scene, spec, np.random.default_rng(5), [], catalog)
-    b = sample_randomization(cfg, scene, spec, np.random.default_rng(5), [], catalog)
+    a = sample_randomization(cfg, scene, spec, np.random.default_rng(5), catalog)
+    b = sample_randomization(cfg, scene, spec, np.random.default_rng(5), catalog)
     assert repr(a) == repr(b)
     assert a.look["set"] == "s1" and a.look["hide_floor"] and a.table_texture is None
     for seed in range(40):
-        r = sample_randomization(cfg, scene, spec, np.random.default_rng(seed), [], catalog)
+        r = sample_randomization(cfg, scene, spec, np.random.default_rng(seed), catalog)
         for dd in r.distractors:
             assert RECT[0] <= dd["x"] <= RECT[1] and RECT[2] <= dd["y"] <= RECT[3]
         for name, c in r.look["object_rgba"].items():                  # mild jitter only
             assert np.abs(np.asarray(c[:3]) - RGBA[name][:3]).max() < 0.1
     with pytest.raises(ValueError):
-        sample_randomization(cfg, scene, spec, np.random.default_rng(5), [], None)
+        sample_randomization(cfg, scene, spec, np.random.default_rng(5), None)
 
 
 def test_look_keeps_camera_stream():
-    """The look's child stream is the second spawn: the camera mount draw is the same as
-    with procedural textures."""
+    """The look's child stream is the second spawn: the camera draws (rotation, intrinsics)
+    are the same as with procedural textures."""
     spec = load_task(RED_CUBE)
     cfg = spec.environment.randomize.model_copy(update={"look_mix": None})
     proc = cfg.model_copy(update={"textures": cfg.textures.model_copy(update={"table": "procedural"})})
-    mounts = [np.array([1.0, 0.0, 0.0]), np.array([0.0, 2.0, 0.0])]
     scene = SceneSample(poses={"cube": (0.2, 0.0, 0.0), "tray": (0.2, 0.3, 0.4)}, start_T_L=np.eye(4))
     cat = {"root": "x", "sets": [{"name": "s1", "table_rect": RECT, "object_rgba": RGBA, "tone": [1.0, 1.0, 1.0]}]}
     demo = cfg.model_copy(update={"textures": cfg.textures.model_copy(update={"table": "from_demos", "floor": "none"})})
     for seed in range(5):
-        a = sample_randomization(proc, scene, spec, np.random.default_rng(seed), mounts)
-        b = sample_randomization(demo, scene, spec, np.random.default_rng(seed), mounts, cat)
-        assert np.array_equal(a.camera_rot_deg, b.camera_rot_deg)
+        a = sample_randomization(proc, scene, spec, np.random.default_rng(seed))
+        b = sample_randomization(demo, scene, spec, np.random.default_rng(seed), cat)
+        assert np.any(a.camera_rot_deg) and np.array_equal(a.camera_rot_deg, b.camera_rot_deg)
+        assert np.array_equal(a.camera_pp_shift_px, b.camera_pp_shift_px)
+        assert a.camera_focal_scale == b.camera_focal_scale != 1.0

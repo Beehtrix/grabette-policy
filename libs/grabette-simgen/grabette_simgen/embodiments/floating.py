@@ -14,6 +14,7 @@ the dataset pose frame differs from it by the rig's pose-origin correction
 (`rig.Rig.pose_correction`), applied only at the data boundaries: grounding
 (dataset -> root) and the writer (root -> dataset), from `record.meta`.
 """
+import dataclasses
 from typing import Callable
 
 import mujoco
@@ -136,19 +137,24 @@ class FloatingGripette:
     def start_T_world(self, scene: SceneSample) -> np.ndarray:
         return self.T_world_L(scene) @ scene.start_T_L
 
-    def make_sim(self, model: mujoco.MjModel, look: dict | None = None) -> Simulation:
-        """Simulation over `model`, its wrist camera remapped with the rig's intrinsics.
+    def make_sim(self, model: mujoco.MjModel, look: dict | None = None,
+                 intrinsics: dict | None = None) -> Simulation:
+        """Simulation over `model`, its wrist camera remapped with the rig's intrinsics, or
+        with `intrinsics` (same keys and size: an episode's jittered render intrinsics,
+        randomize.jitter_intrinsics; rendering only).
         Simulation builds the default FisheyeCamera; it is swapped here (same
         1296x972 pinhole size, so its renderer stays valid) instead of changing
         Simulation's signature.
         With a from_demos `look` (RandomizationSample.look), `render_camera` is the
         full-frame fisheye instead (fisheye.py: the whole KB8 frame at IMG_SIZE, the set's
-        vignette x tone gain), built at its first call (none for render=False runs).
+        vignette x tone gain), built at its first call (none for render=False runs); its
+        layout is built for these intrinsics (fisheye.layout, ~0.3 s when not cached).
         The near clipping plane is set to WRIST_NEAR_M (MuJoCo's is znear x the scene extent)."""
         model.vis.map.znear = WRIST_NEAR_M / model.stat.extent
         sim = Simulation.from_model(model, arm_joint_names=[], gripper_joint_names=list(names.GRIPPER_JOINTS),
                                     camera_name=names.WRIST_CAMERA)
-        fish = FisheyeCamera(calib=self.rig.intrinsics)
+        rig = self.rig if intrinsics is None else dataclasses.replace(self.rig, intrinsics=intrinsics)
+        fish = FisheyeCamera(calib=rig.intrinsics)
         if (fish.pinhole_width, fish.pinhole_height) != (sim._fisheye.pinhole_width,
                                                          sim._fisheye.pinhole_height):
             raise ValueError("rig intrinsics size differs from the sim renderer's")
@@ -156,7 +162,7 @@ class FloatingGripette:
         if look is not None:
             from ..fisheye import install
             from ..realism import LENS_BLUR_PX, camera_gain
-            cam = self.rig.camera(*IMG_SIZE)
+            cam = rig.camera(*IMG_SIZE)
             install(sim, cam, *IMG_SIZE, gain=lambda: camera_gain(look["root"], look["vignette_set"],
                                                                   tuple(look["tone"]), cam, *IMG_SIZE),
                     blur_px=LENS_BLUR_PX)

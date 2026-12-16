@@ -69,6 +69,45 @@ def test_layout_covers_full_frame():
     assert (lay.map_y >= 0).all() and (lay.map_y <= lay.atlas_h - 1).all()
 
 
+def _jitter_extremes() -> list:
+    """The KB8 cameras at W x H of the red-cube render intrinsics jitter extremes
+    (randomize.jitter_intrinsics: cx, cy +-20 calibration px, fx, fy x (1 +- 0.015))."""
+    import dataclasses
+    import itertools
+
+    from grabette_simgen.randomize import RandomizationSample, jitter_intrinsics
+    rig = default_rig()
+    out = []
+    for dx, dy, s in itertools.product((-20.0, 20.0), (-20.0, 20.0), (0.985, 1.015)):
+        r = RandomizationSample(1.0, np.zeros(3), None, None, camera_pp_shift_px=np.array([dx, dy]),
+                                camera_focal_scale=s)
+        out.append(dataclasses.replace(rig, intrinsics=jitter_intrinsics(rig.intrinsics, r)).camera(W, H))
+    return out
+
+
+def test_jittered_intrinsics_render_has_no_unrendered_area():
+    """At every render intrinsics jitter extreme the full-frame fisheye's layout covers the whole
+    frame (every output pixel maps into a rendered tile) and a uniform grey skybox renders with
+    no black (unrendered) pixel: the layout is rebuilt for the episode's intrinsics."""
+    xml = """<mujoco><visual><headlight ambient="1 1 1" diffuse="0 0 0" specular="0 0 0"/></visual>
+      <asset><texture type="skybox" builtin="flat" rgb1="0.5 0.5 0.5" rgb2="0.5 0.5 0.5" width="64" height="64"/></asset>
+      <worldbody><camera name="cam" pos="0 0 0"/></worldbody></mujoco>"""
+    model = mujoco.MjModel.from_xml_string(xml)
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    nominal = default_rig().camera(W, H)
+    for cam in _jitter_extremes():
+        lay = layout(cam, W, H)
+        assert (lay.map_x >= 0).all() and (lay.map_x <= lay.atlas_w - 1).all()
+        assert (lay.map_y >= 0).all() and (lay.map_y <= lay.atlas_h - 1).all()
+        assert lay.theta_deg.max() < 120                 # well inside the 5 faces' coverage
+        assert not np.array_equal(lay.map_x, layout(nominal, W, H).map_x)
+        ff = FullFrameFisheye(model, model.camera("cam").id, mujoco.MjvOption(), cam, W, H)
+        img = ff.render(data)
+        ff.close()
+        assert img.min() > 60, (cam, img.min(), (img.max(-1) < 60).sum())
+
+
 def _detail_scene() -> tuple[mujoco.MjModel, mujoco.MjData]:
     """Camera `cam` looking down at a 5 cm checker table with boxes / spheres, lit with a
     shadow-casting light: edges, texture and shadows in every part of the fisheye frame."""

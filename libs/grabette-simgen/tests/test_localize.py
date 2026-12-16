@@ -42,7 +42,7 @@ def _sim_views(seed: int):
     from grabette_simgen.embodiments import get_embodiment
     from grabette_simgen.grounding import load_grounding
     from grabette_simgen.randomize import sample_randomization
-    from grabette_simgen.runner import plan_episode, rig_mounts
+    from grabette_simgen.runner import plan_episode
     from grabette_simgen.sampling import sample_scene, sample_style
     from grabette_simgen.scene import build_scene
     from grabette_simgen.spec import load_task
@@ -52,7 +52,7 @@ def _sim_views(seed: int):
     emb = get_embodiment("floating")
     rng = np.random.default_rng(seed)                       # same draws as runner.run_episode
     scene = sample_scene(spec, g, rng)
-    sample_randomization(spec.environment.randomize, scene, spec, rng, rig_mounts(emb.rig), g.realism)
+    sample_randomization(spec.environment.randomize, scene, spec, rng, g.realism)
     style = sample_style(g, rng)
     plan = plan_episode(spec, scene, style)
     # arrival at the grasp pose = the first "track" waypoint (Task 10c; was the one before "close")

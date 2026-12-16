@@ -211,7 +211,7 @@ def test_look_does_not_shift_the_parent_stream(mixed):
         cfg = spec.environment.randomize.model_copy(update={"look_mix": mix})
         for seed in range(20):
             rng = np.random.default_rng(seed)
-            r = sample_randomization(cfg, scene, spec, rng, [], mixed)
+            r = sample_randomization(cfg, scene, spec, rng, mixed)
             after.setdefault(seed, []).append((rng.random(), r.light_intensity))
     assert all(len(set(v)) == 1 for v in after.values())
 
