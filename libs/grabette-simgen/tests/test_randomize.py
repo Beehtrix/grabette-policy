@@ -11,6 +11,7 @@ from grabette_simgen.randomize import (
     apply_to_model,
     apply_to_spec,
     footprint_halfext,
+    jitter_intrinsics,
     sample_randomization,
 )
 from grabette_simgen.sampling import SceneSample
@@ -67,6 +68,42 @@ def test_light_in_range():
         for tex in (r.table_texture, r.floor_texture):
             assert tex["kind"] in ("flat", "checker", "noise")
             assert len(tex["rgb1"]) == len(tex["rgb2"]) == 3
+
+
+def test_intrinsics_jitter_bounds_and_values():
+    """Render intrinsics jitter (2026-12-13): per episode cx, cy each uniform +-camera_pp_jitter_px
+    and one focal scale uniform in 1 +- camera_focal_jitter_frac (the whole range is used);
+    jitter_intrinsics applies them to fx, fy (aspect kept), cx, cy, leaves the distortion and
+    the rig's dict untouched; without jitter it returns the rig's dict itself."""
+    from grabette_simgen.rig import default_rig
+    spec = _spec()
+    cfg = spec.environment.randomize
+    assert (cfg.camera_pp_jitter_px, cfg.camera_focal_jitter_frac) == (20.0, 0.015)
+    pp = np.array([_sample(s, spec).camera_pp_shift_px for s in range(300)])
+    f = np.array([_sample(s, spec).camera_focal_scale for s in range(300)])
+    assert np.abs(pp).max() <= 20.0 and np.all(pp.min(0) < -19) and np.all(pp.max(0) > 19)
+    assert np.abs(f - 1).max() <= 0.015 and f.min() < 0.9855 and f.max() > 1.0145
+    assert np.abs(np.corrcoef(pp.T)[0, 1]) < 0.2                   # cx, cy drawn independently
+
+    rig = default_rig()
+    nominal = dict(rig.intrinsics)
+    r = _sample(4, spec)
+    j = jitter_intrinsics(rig.intrinsics, r)
+    assert rig.intrinsics == nominal                              # the rig's own dict is untouched
+    s, (dx, dy) = r.camera_focal_scale, r.camera_pp_shift_px
+    assert j["fx"] == nominal["fx"] * s and j["fy"] == nominal["fy"] * s
+    assert j["cx"] == nominal["cx"] + dx and j["cy"] == nominal["cy"] + dy
+    assert {k: j[k] for k in ("width", "height", "k1", "k2", "k3", "k4")} == \
+        {k: nominal[k] for k in ("width", "height", "k1", "k2", "k3", "k4")}
+    # no jitter: the very same dict (renders bit-identical to before the jitter existed)
+    off = spec.model_copy(update={"environment": spec.environment.model_copy(update={"randomize": cfg.model_copy(
+        update={"camera_pp_jitter_px": 0.0, "camera_focal_jitter_frac": 0.0})})})
+    r0 = _sample(4, off)
+    assert jitter_intrinsics(rig.intrinsics, r0) is rig.intrinsics
+    assert jitter_intrinsics(rig.intrinsics, None) is rig.intrinsics
+    # ... and the other draws, the rotation included (drawn before them), are unchanged
+    np.testing.assert_array_equal(r0.camera_rot_deg, r.camera_rot_deg)
+    np.testing.assert_array_equal(r0.camera_jitter, r.camera_jitter)
 
 
 def _dist_to_rect(p, cx, cy, yaw, hx, hy):

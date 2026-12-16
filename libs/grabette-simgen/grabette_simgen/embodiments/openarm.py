@@ -34,6 +34,7 @@ search over the seed's planned episode put it (driver-aware IK, Task 23's box), 
 on top; a seed no placement reaches is reported (`unreachable_arm`).
 """
 import contextlib
+import dataclasses
 import functools
 import io
 import itertools
@@ -253,14 +254,17 @@ class OpenArmEmbodiment:
                 raise ValueError(f"expected one collision geom on mesh '{mesh}', got {len(hits)}")
             hits[0].name = name
 
-    def make_sim(self, model: mujoco.MjModel, look: dict | None = None) -> Simulation:
-        """As FloatingGripette.make_sim (rig intrinsics, near plane, full-frame fisheye with
-        the look's gain and blur), with the arm's 7 joints and the registry's finger / camera names."""
+    def make_sim(self, model: mujoco.MjModel, look: dict | None = None,
+                 intrinsics: dict | None = None) -> Simulation:
+        """As FloatingGripette.make_sim (rig intrinsics or the episode's jittered render
+        `intrinsics`, near plane, full-frame fisheye with the look's gain and blur), with the
+        arm's 7 joints and the registry's finger / camera names."""
         from openarm_gripette_simu.kinematics import ARM_JOINT_NAMES
         model.vis.map.znear = WRIST_NEAR_M / model.stat.extent
         sim = Simulation.from_model(model, arm_joint_names=list(ARM_JOINT_NAMES),
                                     gripper_joint_names=list(names.GRIPPER_JOINTS), camera_name=names.WRIST_CAMERA)
-        fish = FisheyeCamera(calib=self.rig.intrinsics)
+        rig = self.rig if intrinsics is None else dataclasses.replace(self.rig, intrinsics=intrinsics)
+        fish = FisheyeCamera(calib=rig.intrinsics)
         if (fish.pinhole_width, fish.pinhole_height) != (sim._fisheye.pinhole_width,
                                                          sim._fisheye.pinhole_height):
             raise ValueError("rig intrinsics size differs from the sim renderer's")
@@ -268,7 +272,7 @@ class OpenArmEmbodiment:
         if look is not None:
             from ..fisheye import install
             from ..realism import LENS_BLUR_PX, camera_gain
-            cam = self.rig.camera(*IMG_SIZE)
+            cam = rig.camera(*IMG_SIZE)
             install(sim, cam, *IMG_SIZE, gain=lambda: camera_gain(look["root"], look["vignette_set"],
                                                                   tuple(look["tone"]), cam, *IMG_SIZE),
                     blur_px=LENS_BLUR_PX)

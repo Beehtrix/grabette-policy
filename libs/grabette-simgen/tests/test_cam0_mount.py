@@ -143,47 +143,48 @@ def _scene():
 
 
 def test_randomization_camera_rotation():
+    """2026-12-13: the rotation is uniform +-camera_rot_jitter_deg per axis around the CAD
+    camera; the fitted unit mounts (up to ~4 deg) are no longer drawn."""
     from grabette_simgen.randomize import sample_randomization
     from grabette_simgen.spec import load_task
     spec = load_task(RED_CUBE)
     cfg = spec.environment.randomize
-    assert cfg.camera_rot_jitter_deg == 1.0 and cfg.camera_jitter_m == 0.002  # task defaults (Task 11d)
-    mounts = list(MOUNTS.values())
+    assert cfg.camera_rot_jitter_deg == 1.5 and cfg.camera_jitter_m == 0.002  # task values (2026-12-13)
 
-    def draw(seed, mounts=mounts, cfg=cfg):
-        return sample_randomization(cfg, _scene(), spec, np.random.default_rng(seed), mounts, _looks()).camera_rot_deg
+    def draw(seed, cfg=cfg):
+        return sample_randomization(cfg, _scene(), spec, np.random.default_rng(seed), _looks()).camera_rot_deg
 
     np.testing.assert_array_equal(draw(7), draw(7))                 # deterministic in the rng
-    used = set()
-    for seed in range(200):
-        rv = draw(seed)
-        near = [i for i, b in enumerate(mounts) if np.all(np.abs(rv - b) <= 1.0 + 1e-12)]
-        assert len(near) == 1, rv
-        used.add(near[0])
-    assert used == {0, 1}                                           # both units drawn
-    assert np.all(np.abs(draw(3, mounts=[])) <= 1.0)                # no mounts: around nominal
+    R = np.array([draw(seed) for seed in range(200)])
+    assert np.abs(R).max() <= 1.5 and np.abs(R).max() > 1.45        # the whole box, no more
+    assert np.abs(R.mean(0)).max() < 0.25                          # centred on the CAD camera,
+    # not on a unit mount (35ed8c08's x is -3.99 deg, 14aafbf5's y -2.07)
     off = cfg.model_copy(update={"camera_rot_jitter_deg": 0.0})
-    np.testing.assert_array_equal(draw(3, mounts=[], cfg=off), np.zeros(3))
-    assert any(np.array_equal(draw(3, cfg=off), b) for b in mounts)  # no jitter: a unit mount
+    np.testing.assert_array_equal(draw(3, cfg=off), np.zeros(3))    # no jitter: the CAD camera
 
 
 def test_camera_rotation_leaves_parent_stream_unchanged():
-    """The mount draw uses a spawned child stream: the episode rng's later draws and every
-    other sampled quantity are identical to a draw without camera noise (= pre-10a-mount)."""
+    """The camera draws (rotation, intrinsics) use a spawned child stream: the episode rng's
+    later draws and every other sampled quantity are identical to a draw without camera noise."""
     import dataclasses
 
     from grabette_simgen.randomize import sample_randomization
     from grabette_simgen.spec import load_task
     spec = load_task(RED_CUBE)
     cfg = spec.environment.randomize
-    off = cfg.model_copy(update={"camera_rot_jitter_deg": 0.0})
+    off = cfg.model_copy(update={"camera_rot_jitter_deg": 0.0, "camera_pp_jitter_px": 0.0,
+                                 "camera_focal_jitter_frac": 0.0})
+    cam_keys = ("camera_rot_deg", "camera_pp_shift_px", "camera_focal_scale")
     for seed in range(20):
         a_rng, b_rng = np.random.default_rng(seed), np.random.default_rng(seed)
-        a = sample_randomization(cfg, _scene(), spec, a_rng, list(MOUNTS.values()), _looks())
-        b = sample_randomization(off, _scene(), spec, b_rng, [], _looks())      # no draw at all
+        a = sample_randomization(cfg, _scene(), spec, a_rng, _looks())
+        b = sample_randomization(off, _scene(), spec, b_rng, _looks())      # no camera draw at all
         assert np.any(a.camera_rot_deg) and not np.any(b.camera_rot_deg)
+        assert np.any(a.camera_pp_shift_px) and a.camera_focal_scale != 1.0
+        assert not np.any(b.camera_pp_shift_px) and b.camera_focal_scale == 1.0
         da, db = dataclasses.asdict(a), dataclasses.asdict(b)
-        da.pop("camera_rot_deg"), db.pop("camera_rot_deg")
+        for k in cam_keys:
+            da.pop(k), db.pop(k)
         assert repr(da) == repr(db)
         np.testing.assert_array_equal(a_rng.random(8), b_rng.random(8))   # parent stream
 
@@ -195,7 +196,7 @@ def test_build_scene_rejects_both_mounts(tmp_path):
     from grabette_simgen.spec import load_task
     spec = load_task(RED_CUBE)
     rand = sample_randomization(spec.environment.randomize, _scene(), spec,
-                                np.random.default_rng(0), list(MOUNTS.values()), _looks())
+                                np.random.default_rng(0), _looks())
     scene = _scene()
     scene.cam0_mount_deg = MOUNTS["grabette-35ed8c08"]
     with pytest.raises(ValueError, match="both"):
@@ -207,7 +208,7 @@ def test_apply_to_model_rotates_camera():
     from grabette_simgen.spec import load_task
     spec = load_task(RED_CUBE)
     rand = sample_randomization(spec.environment.randomize, _scene(), spec,
-                                np.random.default_rng(1), list(MOUNTS.values()), _looks())
+                                np.random.default_rng(1), _looks())
     scene = default_rig().scene_xml
     a, b = mujoco.MjModel.from_xml_path(str(scene)), mujoco.MjModel.from_xml_path(str(scene))
     apply_to_model(a, rand)
@@ -241,8 +242,9 @@ def test_replay_scene_uses_episode_device_mount_without_jitter():
 
 
 def test_run_episode_records_camera_rotation():
-    """Generation draws the mount from the embodiment rig's measured units + jitter and
-    records it in the randomization info."""
+    """Generation draws the camera rotation (jitter around the CAD camera, no unit mount) and
+    the render intrinsics jitter, and records them in the randomization info (the writer's
+    per-episode meta)."""
     from grabette_simgen.embodiments import get_embodiment
     from grabette_simgen.grounding import load_grounding
     from grabette_simgen.runner import run_episode
@@ -251,5 +253,9 @@ def test_run_episode_records_camera_rotation():
     g = load_grounding(RED_CUBE, spec)
     emb = get_embodiment("floating", rig=g.rig)
     _, _, info = run_episode(spec, emb, 0, grounding=g, render=False)
-    rv = np.asarray(info["randomization"]["camera_rot_deg"])
-    assert any(np.all(np.abs(rv - np.asarray(b)) <= 1.0) for b in MOUNTS.values()), rv
+    r = info["randomization"]
+    rv = np.asarray(r["camera_rot_deg"])
+    assert np.any(rv) and np.all(np.abs(rv) <= 1.5), rv
+    pp, f = np.asarray(r["camera_pp_shift_px"]), r["camera_focal_scale"]
+    assert pp.shape == (2,) and np.any(pp) and np.all(np.abs(pp) <= 20.0), pp
+    assert f != 1.0 and abs(f - 1.0) <= 0.015, f

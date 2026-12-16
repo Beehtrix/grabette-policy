@@ -58,6 +58,7 @@ from .embodiments.floating import FPS, IMG_SIZE
 from .embodiments.openarm import ROBOT_ROOT_BODY, control_in_world
 from .frames import pose_from_root, pose_to_T
 from .predicates import evaluate_success
+from .randomize import jitter_intrinsics
 from .runner import (GRIP_NOISE_RAD, LEAD_TRIM_S, LIFT_CHECK_H, MAX_TABLE_PENETRATION, MAX_TRACK_ROT_DEG,
                      REST_V, TABLETOP_GEOM, UNREACHABLE_ARM, _gripper_mesh_verts, plan_episode, sample_episode)
 from .scene import build_scene
@@ -217,7 +218,7 @@ class OpenArmEvalEnv(SimEvalEnv):
         model, idx = build_scene(self.spec, self.emb, scene, rand)
         cam = model.camera(names.WRIST_CAMERA).id            # the floating jitter, same place
         model.cam_pos[cam] += (self._R_jit - np.eye(3)) @ np.asarray(rand.camera_jitter, float)
-        sim = self.emb.make_sim(model, look=rand.look)
+        sim = self.emb.make_sim(model, look=rand.look, intrinsics=jitter_intrinsics(self.rig.intrinsics, rand))
         self.emb.reset(sim, scene)
         self.sim, self.idx = sim, idx
         m, d = sim.model, sim.data

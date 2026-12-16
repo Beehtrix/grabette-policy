@@ -31,9 +31,11 @@ class Embodiment(Protocol):
     def start_T_world(self, scene: "SceneSample") -> np.ndarray:
         """(4,4) start root (pose-frame) pose in the MuJoCo world."""
 
-    def make_sim(self, model: mujoco.MjModel, look: dict | None = None) -> Simulation:
+    def make_sim(self, model: mujoco.MjModel, look: dict | None = None,
+                 intrinsics: dict | None = None) -> Simulation:
         """Simulation over the model returned by build_scene (`Simulation.from_model`);
-        `look`: the episode's from_demos look (RandomizationSample.look), its camera."""
+        `look`: the episode's from_demos look (RandomizationSample.look), its camera;
+        `intrinsics`: the episode's render intrinsics (randomize.jitter_intrinsics), None = the rig's."""
 
     def reset(self, sim: Any, scene: "SceneSample") -> None: ...
 

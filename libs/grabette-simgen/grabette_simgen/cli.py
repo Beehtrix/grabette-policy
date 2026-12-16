@@ -72,8 +72,7 @@ def _object_speed(model, data, body: int) -> float:
 def check(task: Path, seeds: int, embodiment: str):
     """Schema, compile, and a 1 s settle without spawn contacts over SEEDS scenes."""
     from .embodiments import get_embodiment
-    from .randomize import sample_randomization
-    from .runner import rig_mounts
+    from .randomize import jitter_intrinsics, sample_randomization
     from .sampling import sample_scene
     from .scene import build_scene
     from .grounding import load_grounding
@@ -87,10 +86,9 @@ def check(task: Path, seeds: int, embodiment: str):
         rng = np.random.default_rng(seed)
         scene = sample_scene(spec, grounding, rng)
         rand = sample_randomization(spec.environment.randomize, scene, spec, rng,
-                                    rig_mounts(getattr(emb, "rig", None)),
                                     None if grounding is None else grounding.realism)
         model, idx = build_scene(spec, emb, scene, rand)
-        sim = emb.make_sim(model, look=rand.look)
+        sim = emb.make_sim(model, look=rand.look, intrinsics=jitter_intrinsics(emb.rig.intrinsics, rand))
         emb.reset(sim, scene)                   # gripper at the start pose, mj_forward
         problems = _spawn_problems(model, sim.data, idx)
         for _ in range(round(CHECK_SETTLE_S / model.opt.timestep)):
